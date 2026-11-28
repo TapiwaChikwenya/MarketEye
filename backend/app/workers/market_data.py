@@ -4,8 +4,6 @@ Celery tasks for market data updates and historical data backfill.
 import asyncio
 import logging
 import time
-from datetime import date, datetime, timedelta, UTC
-
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -21,6 +19,7 @@ from app.services.market_data import (
     STOCK_TICKER_DB,
     CRYPTO_SYMBOL_MAP,
 )
+from app.services.quote_age import stored_quote_time
 from app.services.price_history_utils import safe_decimal, points_to_rows
 
 logger = logging.getLogger(__name__)
@@ -63,7 +62,7 @@ async def _update_all_asset_prices():
                     asset.volume_24h = price_data.get("volume_24h")
                     asset.change_24h = price_data.get("change_24h")
                     asset.change_percent_24h = price_data.get("change_percent_24h")
-                    asset.last_updated = datetime.now(UTC)
+                    asset.last_updated = stored_quote_time(price_data, asset.asset_type)
                     updated_count += 1
 
             await session.commit()
@@ -103,7 +102,7 @@ async def _update_asset_price(asset_id: str):
                 asset.volume_24h = price_data.get("volume_24h")
                 asset.change_24h = price_data.get("change_24h")
                 asset.change_percent_24h = price_data.get("change_percent_24h")
-                asset.last_updated = datetime.now(UTC)
+                asset.last_updated = stored_quote_time(price_data, asset.asset_type)
 
                 await session.commit()
                 logger.info(f"Updated price for {asset.symbol}")
