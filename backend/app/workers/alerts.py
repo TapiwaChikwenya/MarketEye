@@ -16,6 +16,7 @@ from app.models.user import User
 from app.models.notification import NotificationLog, EventType, NotificationStatus
 from app.services.email_templates import build_alert_email_context
 from app.services.notifications import notification_service
+from app.services.quote_age import QUOTE_MAX_AGE, equity_quote_is_fresh, price_level_is_actionable
 
 logger = logging.getLogger(__name__)
 
@@ -218,7 +219,14 @@ async def _should_trigger_alert(alert: AlertRule, session) -> bool:
     result = await session.execute(select(Asset).filter(Asset.id == alert.asset_id))
     asset = result.scalar_one_or_none()
 
-    if not asset or not asset.current_price:
+    if not price_level_is_actionable(asset):
+        if asset is not None and asset.current_price and not equity_quote_is_fresh(asset):
+            logger.info(
+                "Alert %s skipped: %s quote has no exchange time within %s minutes",
+                alert.id,
+                asset.symbol,
+                int(QUOTE_MAX_AGE.total_seconds() // 60),
+            )
         return False
 
     current_price = Decimal(asset.current_price)

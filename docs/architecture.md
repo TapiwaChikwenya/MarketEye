@@ -58,7 +58,19 @@ flowchart LR
 1. User authenticates and creates an alert via `/api/v1/alerts`. The UI sends a real asset UUID when it has one. Trending cards only have a ticker, so the API resolves or creates an `assets` row from `symbol` before insert. Volume, market-cap, and portfolio conditions are rejected with 400 until the worker evaluates them.
 2. Alert stored in PostgreSQL; any cache warmed in Redis if enabled.
 3. Celery alert worker runs on schedule, fetches latest prices via `ProviderRegistry` for rows in `assets`.
-4. Worker evaluates price and percent-change conditions. Quiet hours use the user's clock and wrap overnight (the settings default is 22:00–08:00).
+4. Worker evaluates price and percent-change conditions. For stocks, ETFs, and indexes the stored `assets.last_updated` must be the exchange print time and no older than 30 minutes. A fetch of yesterday's close does not refresh that stamp. Crypto is checked around the clock. Quiet hours use the user's clock and wrap overnight (the settings default is 22:00–08:00).
+
+```mermaid
+flowchart LR
+  poll[Price poll] --> provider[Finnhub or yfinance]
+  provider --> trade{Trade timestamp?}
+  trade -->|equity print time| row[assets.last_updated]
+  trade -->|missing on a stock| stale[Leave the row stale]
+  row --> gate{Younger than 30 min?}
+  gate -->|yes| alert[Price or percent rule]
+  gate -->|no| skip[Skip]
+  stale --> skip
+```
 5. When the condition matches, `NotificationService` sends SMS/call/email (or demo-mode logs). A one-time alert is deactivated only after `status=sent`. A failed send is logged and the rule stays active for the next pass.
 6. Frontend polls or refreshes data to reflect alert status.
 
@@ -82,7 +94,7 @@ Password-reset JWTs are signed with the same key as access tokens and carry `typ
 - Redis-backed cache (5 min fresh, 30 min stale) shared across all processes.
 - All blocking provider calls run in threads via `asyncio.to_thread`.
 - yfinance serialized to semaphore(1) with 1s token-bucket gap to avoid Yahoo 429s.
-- Finnhub primary for stocks allows 60 concurrent calls/min without rate issues.
+- Finnhub's free tier is 60 calls per minute for the key. Calls in one process are spaced (`FINNHUB_MIN_INTERVAL_SECONDS`, default 1.1s). The API and the Celery worker do not share that spacer.
 - Public trending endpoint fetches all 38 assets concurrently via `asyncio.gather`.
 - Celery worker batch price updates also use `asyncio.gather`.
 - Public endpoints avoid DB lookups and rely on cached provider responses.
@@ -112,5 +124,5 @@ Password-reset JWTs are signed with the same key as access tokens and carry `typ
 - Market data empty: check circuit breaker logs; verify `FINNHUB_API_KEY` is set; review provider rate limits.
 - Only crypto showing: yfinance rate-limited and no Finnhub key set; add `FINNHUB_API_KEY`.
 - Notifications missing: check credentials; demo mode logs expected without secrets. A failed send leaves a one-time alert active; look for `stays active after a failed send` in the worker log.
-- Alert saved but never fires: confirm `asset_id` points at `assets` (not a trending synthetic id) and that the price worker has written `current_price`. Quiet hours that cross midnight are inclusive on both sides.
+- Alert saved but never fires: confirm `asset_id` points at `assets` (not a trending synthetic id) and that the price worker has written `current_price`. For a stock or ETF, `assets.last_updated` must be an exchange timestamp from the last 30 minutes. A closed market keeps the prior print and does not page. Quiet hours that cross midnight are inclusive on both sides.
 - Celery tasks stuck: check Redis connectivity and worker logs; verify broker URL.

@@ -15,7 +15,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import random
+import threading
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta, UTC
@@ -27,6 +29,29 @@ import yfinance as yf
 from app.models.asset import AssetType
 
 logger = logging.getLogger(__name__)
+
+# Finnhub's free tier is 60 calls per minute for the whole key, not 60 in
+# parallel. A landing-page gather used to fire every symbol at once and spend
+# the budget in one second. Space calls in this process. The API and the
+# worker are separate processes, so together they can still meet the cap.
+_FINNHUB_MIN_INTERVAL = float(os.environ.get("FINNHUB_MIN_INTERVAL_SECONDS", "1.1"))
+_finnhub_lock = threading.Lock()
+_finnhub_next = 0.0
+
+
+def _pace_finnhub() -> None:
+    """Block until this process may make another Finnhub call."""
+    global _finnhub_next
+    interval = _FINNHUB_MIN_INTERVAL
+    if interval <= 0:
+        return
+    with _finnhub_lock:
+        now = time.monotonic()
+        wait = _finnhub_next - now
+        if wait > 0:
+            time.sleep(wait)
+            now = time.monotonic()
+        _finnhub_next = now + interval
 
 # ---------------------------------------------------------------------------
 # Lazy settings accessor (avoids import-time pydantic validation in tests)
@@ -407,6 +432,9 @@ class FinnhubProvider(MarketDataProvider):
         self._base_url = "https://finnhub.io/api/v1"
 
     def fetch_quote_sync(self, symbol: str) -> Optional[Dict[str, Any]]:
+        from app.services.quote_age import quote_time_from_unix
+
+        _pace_finnhub()
         resp = _request_with_retry(
             "GET",
             f"{self._base_url}/quote",
@@ -416,9 +444,10 @@ class FinnhubProvider(MarketDataProvider):
         price = data.get("c")
         if not price or price == 0:
             return None
-        prev_close = data.get("pc", 0)
         change = data.get("d")
         change_pct = data.get("dp")
+        trade = quote_time_from_unix(data.get("t"))
+        trade_iso = trade.isoformat() if trade is not None else None
         return {
             "symbol": symbol.upper(),
             "current_price": str(price),
@@ -426,7 +455,10 @@ class FinnhubProvider(MarketDataProvider):
             "volume_24h": "",
             "change_24h": str(change) if change is not None else None,
             "change_percent_24h": str(change_pct) if change_pct is not None else None,
-            "last_updated": datetime.now(UTC).isoformat(),
+            # ``t`` is the print time. After the close it stays on the last
+            # regular-session trade. Do not replace it with the fetch clock.
+            "quote_time": trade_iso,
+            "last_updated": trade_iso,
             "name": symbol.upper(),
             "exchange": "Finnhub",
             "currency": "USD",
@@ -434,6 +466,7 @@ class FinnhubProvider(MarketDataProvider):
 
     def fetch_profile_sync(self, symbol: str) -> Optional[Dict[str, Any]]:
         """Fetch company profile for name/exchange enrichment."""
+        _pace_finnhub()
         try:
             resp = _request_with_retry(
                 "GET",
@@ -451,6 +484,7 @@ class FinnhubProvider(MarketDataProvider):
         self, symbol: str, period: str, interval: str
     ) -> Optional[List[Dict[str, Any]]]:
         """Fetch OHLCV candle data from Finnhub /stock/candle."""
+        _pace_finnhub()
         resolution = _interval_to_finnhub_resolution(interval)
         from_ts, to_ts = _period_to_timestamps(period)
 
@@ -592,6 +626,10 @@ class YFinanceProvider(MarketDataProvider):
             change_24h = current_price - previous_close
             change_percent_24h = (change_24h / previous_close) * 100
 
+        from app.services.quote_age import yfinance_quote_time
+
+        trade = yfinance_quote_time(info, current_price)
+        trade_iso = trade.isoformat() if trade is not None else None
         result = {
             "symbol": symbol.upper(),
             "current_price": str(current_price) if current_price else None,
@@ -599,7 +637,8 @@ class YFinanceProvider(MarketDataProvider):
             "volume_24h": str(info.get("volume", "")),
             "change_24h": str(change_24h) if change_24h else None,
             "change_percent_24h": str(change_percent_24h) if change_percent_24h else None,
-            "last_updated": datetime.now(UTC).isoformat(),
+            "quote_time": trade_iso,
+            "last_updated": trade_iso,
             "name": info.get("longName") or info.get("shortName") or symbol.upper(),
             "exchange": info.get("exchange", ""),
             "currency": info.get("currency", "USD"),
@@ -1476,15 +1515,17 @@ class MarketDataService:
     @staticmethod
     async def _search_finnhub(query: str, api_key: str) -> List[Dict[str, Any]]:
         try:
-            resp_data = await asyncio.to_thread(
-                lambda: _request_with_retry(
+            def _search() -> dict:
+                _pace_finnhub()
+                return _request_with_retry(
                     "GET",
                     "https://finnhub.io/api/v1/search",
                     params={"q": query.upper(), "token": api_key},
                     max_retries=1,
                     timeout=5,
                 ).json()
-            )
+
+            resp_data = await asyncio.to_thread(_search)
             results = []
             for item in resp_data.get("result", [])[:8]:
                 sym = item.get("symbol", "")
