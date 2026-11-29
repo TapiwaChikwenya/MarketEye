@@ -3,8 +3,9 @@ Watchlist endpoints.
 """
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import func, select, delete
 from pydantic import BaseModel
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
@@ -273,28 +274,40 @@ async def add_asset_by_symbol(
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
-    # Find or create asset
+    # Find or create asset. Match case-insensitively so "aapl" and "AAPL"
+    # do not both get inserted. A concurrent insert hits the unique index.
+    symbol = asset_data.symbol.strip().upper()
+    if not symbol:
+        raise HTTPException(status_code=400, detail="Symbol is required")
     result = await db.execute(
-        select(Asset).filter(Asset.symbol == asset_data.symbol.upper())
+        select(Asset).filter(func.upper(Asset.symbol) == symbol)
     )
     asset = result.scalar_one_or_none()
 
     if not asset:
-        # Create the asset
         try:
             asset_type = AssetType[asset_data.asset_type.upper()]
-        except KeyError:
+        except (KeyError, AttributeError):
             asset_type = AssetType.STOCK
-        
+
         asset = Asset(
-            symbol=asset_data.symbol.upper(),
-            name=asset_data.name or asset_data.symbol.upper(),
+            symbol=symbol,
+            name=(asset_data.name or symbol).strip() or symbol,
             asset_type=asset_type,
             exchange=asset_data.exchange,
         )
         db.add(asset)
-        await db.commit()
-        await db.refresh(asset)
+        try:
+            await db.commit()
+            await db.refresh(asset)
+        except IntegrityError:
+            await db.rollback()
+            result = await db.execute(
+                select(Asset).filter(func.upper(Asset.symbol) == symbol)
+            )
+            asset = result.scalar_one_or_none()
+            if asset is None:
+                raise
 
     # Check if already in watchlist
     result = await db.execute(

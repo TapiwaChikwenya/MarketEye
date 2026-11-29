@@ -3,16 +3,59 @@ Asset endpoints.
 """
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_
+from sqlalchemy import func, select, or_
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
 from app.models.asset import Asset, AssetType
 from app.schemas.asset import AssetCreate, AssetResponse, AssetUpdate
 from app.services.market_data import market_data_service
-from datetime import datetime
+from datetime import datetime, timezone
 
 router = APIRouter()
+
+
+def price_cache_timestamp() -> datetime:
+    """UTC timestamp for assets.last_updated.
+
+    The column is timestamptz. datetime.utcnow() is naive, and asyncpg rejects
+    that write after a successful quote fetch.
+    """
+    return datetime.now(timezone.utc)
+
+
+def catalog_rows_to_insert(
+    existing_symbols: set[str],
+    rows: list[dict],
+) -> list[dict]:
+    """Normalize search hits and drop symbols the catalog already has.
+
+    Comparison is case-insensitive. Postgres unique(symbol) is not, so storing
+    both ``aapl`` and ``AAPL`` would be two rows. Unknown asset types become
+    STOCK instead of raising KeyError on AssetType[].
+    """
+    seen = {str(symbol or "").strip().upper() for symbol in existing_symbols}
+    seen.discard("")
+    pending: list[dict] = []
+    for row in rows:
+        symbol = str(row.get("symbol") or "").strip().upper()
+        if not symbol or symbol in seen:
+            continue
+        raw_type = str(row.get("asset_type") or "STOCK").strip().upper().replace(" ", "_").replace("-", "_")
+        asset_type = raw_type if raw_type in AssetType.__members__ else AssetType.STOCK.value
+        name = str(row.get("name") or symbol).strip() or symbol
+        exchange = row.get("exchange")
+        seen.add(symbol)
+        pending.append(
+            {
+                "symbol": symbol,
+                "name": name,
+                "asset_type": asset_type,
+                "exchange": exchange,
+            }
+        )
+    return pending
 
 
 @router.get("/search", response_model=List[AssetResponse])
@@ -42,24 +85,33 @@ async def search_assets(
     # If not found in DB, search external APIs
     if not assets:
         external_results = await market_data_service.search_assets(q, asset_type)
-
-        # Create assets in database for found results
-        for result_data in external_results[:limit]:
-            asset = Asset(
-                symbol=result_data['symbol'],
-                name=result_data['name'],
-                asset_type=AssetType[result_data['asset_type']],
-                exchange=result_data.get('exchange'),
+        wanted = catalog_rows_to_insert([], external_results[:limit])
+        symbols = [row["symbol"] for row in wanted]
+        if symbols:
+            existing_result = await db.execute(
+                select(Asset.symbol).where(func.upper(Asset.symbol).in_(symbols))
             )
-            db.add(asset)
+            existing = {symbol for (symbol,) in existing_result.all()}
+            for row in catalog_rows_to_insert(existing, wanted):
+                db.add(
+                    Asset(
+                        symbol=row["symbol"],
+                        name=row["name"],
+                        asset_type=AssetType[row["asset_type"]],
+                        exchange=row.get("exchange"),
+                    )
+                )
+            try:
+                await db.commit()
+            except IntegrityError:
+                # Another request inserted the same symbol between the lookup and
+                # the commit. The re-query below still returns the catalog row.
+                await db.rollback()
 
-        await db.commit()
-
-        # Re-query to get the created assets
-        result = await db.execute(
-            select(Asset).where(Asset.symbol.in_([r['symbol'] for r in external_results]))
-        )
-        assets = result.scalars().all()
+            result = await db.execute(
+                select(Asset).where(func.upper(Asset.symbol).in_(symbols))
+            )
+            assets = result.scalars().all()
 
     return assets
 
@@ -105,7 +157,7 @@ async def get_asset_price(
     asset.volume_24h = price_data.get('volume_24h')
     asset.change_24h = price_data.get('change_24h')
     asset.change_percent_24h = price_data.get('change_percent_24h')
-    asset.last_updated = datetime.utcnow()
+    asset.last_updated = price_cache_timestamp()
 
     await db.commit()
 
