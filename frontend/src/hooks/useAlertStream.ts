@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { API_URL } from '@/lib/api-config';
+import { api } from '@/lib/axios';
 
 export interface AlertEvent {
   user_id: string;
@@ -34,11 +35,27 @@ export function useAlertStream({ onAlert }: UseAlertStreamOptions) {
 
     let es: EventSource | null = null;
     let closed = false;
+    let generation = 0;
 
-    function connect() {
+    async function connect() {
       if (closed) return;
+      const gen = ++generation;
 
-      const url = `${API_URL}/api/v1/notifications/stream?token=${encodeURIComponent(token!)}`;
+      let ticket: string;
+      try {
+        const response = await api.post<{ ticket: string }>('/notifications/stream-ticket');
+        ticket = response.data.ticket;
+      } catch {
+        if (!closed && gen === generation) {
+          const delay = retryDelay.current;
+          retryDelay.current = Math.min(delay * 2, 30000);
+          setTimeout(connect, delay);
+        }
+        return;
+      }
+      if (closed || gen !== generation || !ticket) return;
+
+      const url = `${API_URL}/api/v1/notifications/stream?token=${encodeURIComponent(ticket)}`;
       es = new EventSource(url);
 
       es.onopen = () => {
@@ -55,6 +72,7 @@ export function useAlertStream({ onAlert }: UseAlertStreamOptions) {
       };
 
       es.onerror = () => {
+        if (gen !== generation) return;
         es?.close();
         if (!closed) {
           const delay = retryDelay.current;

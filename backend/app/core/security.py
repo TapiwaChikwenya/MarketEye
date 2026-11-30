@@ -12,6 +12,8 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 ACCESS_TOKEN_TYPE = "access"
 PASSWORD_RESET_TOKEN_TYPE = "password_reset"
+STREAM_TOKEN_TYPE = "stream"
+STREAM_TOKEN_TTL_SECONDS = 60
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -57,6 +59,34 @@ def decode_access_token(token: str) -> Optional[dict]:
     if token_type is not None and token_type != ACCESS_TOKEN_TYPE:
         return None
     return payload
+
+
+def create_stream_ticket(user_id: str, ttl_seconds: int = STREAM_TOKEN_TTL_SECONDS) -> str:
+    """Short-lived JWT that can only open the alert SSE stream.
+
+    EventSource cannot send an Authorization header, so the browser puts a
+    credential in the query string. That string is copied into proxy logs and
+    browser history. A 60-second stream ticket cannot call the rest of the API,
+    and ``decode_access_token`` rejects it because the type is not ``access``.
+    """
+    lifetime = ttl_seconds if ttl_seconds is not None else STREAM_TOKEN_TTL_SECONDS
+    expire = datetime.utcnow() + timedelta(seconds=int(lifetime))
+    to_encode = {"sub": str(user_id), "exp": expire, "typ": STREAM_TOKEN_TYPE}
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def decode_stream_ticket(token: str) -> Optional[str]:
+    """Return the user id when ``token`` is an unexpired stream ticket."""
+    try:
+        payload = jwt.decode(
+            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+        )
+    except JWTError:
+        return None
+    if payload.get("typ") != STREAM_TOKEN_TYPE:
+        return None
+    sub = payload.get("sub")
+    return str(sub) if sub else None
 
 
 def create_password_reset_token(user_id: str) -> str:

@@ -11,7 +11,11 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from app.core.deps import get_db, get_current_active_user
-from app.core.security import decode_access_token
+from app.core.security import (
+    STREAM_TOKEN_TTL_SECONDS,
+    create_stream_ticket,
+    decode_stream_ticket,
+)
 from app.models.user import User
 from app.models.notification import NotificationLog, EventType, NotificationStatus
 from app.models.asset import Asset
@@ -146,6 +150,27 @@ async def get_notification_summary(
     )
 
 
+class StreamTicketResponse(BaseModel):
+    """One-time-ish credential for EventSource. Not an API access token."""
+    ticket: str
+    expires_in: int
+
+
+@router.post("/stream-ticket", response_model=StreamTicketResponse)
+async def create_notification_stream_ticket(
+    current_user: User = Depends(get_current_active_user),
+):
+    """Mint a stream ticket using the Authorization header.
+
+    The browser calls this with the normal bearer token, then passes only the
+    returned ticket to EventSource. Reconnects must mint a new ticket.
+    """
+    return StreamTicketResponse(
+        ticket=create_stream_ticket(str(current_user.id)),
+        expires_in=STREAM_TOKEN_TTL_SECONDS,
+    )
+
+
 @router.get("/stream")
 async def notification_stream(
     request: Request,
@@ -154,15 +179,12 @@ async def notification_stream(
     """SSE endpoint that streams triggered alerts to the browser.
 
     The browser connects with ``EventSource('/api/v1/notifications/stream?token=...')``
-    and receives JSON payloads for each alert that fires for the authenticated user.
+    where ``token`` is a stream ticket from ``POST /stream-ticket``. A login
+    access token is rejected so a copied stream URL is not a day-long API key.
     """
-    payload = decode_access_token(token)
-    if payload is None:
-        raise HTTPException(status_code=401, detail="Invalid token")
-
-    user_id: str = payload.get("sub")
+    user_id = decode_stream_ticket(token)
     if user_id is None:
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise HTTPException(status_code=401, detail="Invalid stream ticket")
 
     async def event_generator():
         async for chunk in subscribe_alerts(user_id):
