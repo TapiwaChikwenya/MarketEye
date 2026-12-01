@@ -86,23 +86,37 @@ def _format_signed_change(value) -> Optional[str]:
         return None
     try:
         d = Decimal(str(value))
-        sign = "+" if d > 0 else ""
+        if d > 0:
+            sign = "+"
+        elif d < 0:
+            sign = "-"
+        else:
+            sign = ""
         return f"{sign}${abs(d):,.2f}"
     except Exception:
         return None
 
 
 def _condition_copy(alert: AlertRule, asset: Asset) -> tuple[str, str, str, str]:
-    """Return headline, summary, threshold label, threshold value."""
+    """Return headline, HTML summary, threshold label, threshold value.
+
+    The summary is inserted into the HTML body without a second escape pass,
+    because it carries intentional ``<strong>`` tags. Every interpolated value
+    is escaped first. ``_format_price`` already includes the dollar sign, so
+    the summary must not add another one.
+    """
     threshold = _format_money(alert.threshold_value)
     price = _format_price(asset.current_price)
-    symbol = asset.symbol
+    symbol = asset.symbol or ""
+    safe_symbol = html.escape(symbol, quote=True)
+    safe_price = html.escape(price, quote=True)
+    safe_threshold = html.escape(threshold, quote=True)
 
     if alert.condition_type == ConditionType.PRICE_ABOVE:
         return (
             f"{symbol} crossed above your target price",
-            f"{symbol} is now <strong>${price}</strong>, above your alert level of "
-            f"<strong>${threshold}</strong>. Consider whether to take profit, trail a stop, "
+            f"{safe_symbol} is now <strong>{safe_price}</strong>, above your alert level of "
+            f"<strong>${safe_threshold}</strong>. Consider whether to take profit, trail a stop, "
             f"or wait for continuation before adding exposure.",
             "Target price",
             f"${threshold}",
@@ -110,35 +124,39 @@ def _condition_copy(alert: AlertRule, asset: Asset) -> tuple[str, str, str, str]
     if alert.condition_type == ConditionType.PRICE_BELOW:
         return (
             f"{symbol} fell below your watch level",
-            f"{symbol} is now <strong>${price}</strong>, below your alert level of "
-            f"<strong>${threshold}</strong>. Review support, risk limits, and whether this "
+            f"{safe_symbol} is now <strong>{safe_price}</strong>, below your alert level of "
+            f"<strong>${safe_threshold}</strong>. Review support, risk limits, and whether this "
             f"is a dip to watch or a breakdown to act on.",
             "Watch level",
             f"${threshold}",
         )
     if alert.condition_type == ConditionType.PERCENT_CHANGE_UP:
         pct = _format_signed_percent(asset.change_percent_24h) or "—"
+        safe_pct = html.escape(pct, quote=True)
         return (
             f"{symbol} 24h move exceeded your upside threshold",
-            f"{symbol} is up <strong>{pct}</strong> over 24h (alert: <strong>{threshold}%</strong> or more). "
-            f"Last price <strong>${price}</strong>. Momentum may be extending — confirm volume "
+            f"{safe_symbol} is up <strong>{safe_pct}</strong> over 24h (alert: <strong>{safe_threshold}%</strong> or more). "
+            f"Last price <strong>{safe_price}</strong>. Momentum may be extending — confirm volume "
             f"and news before chasing.",
             "24h % threshold",
             f"{threshold}%",
         )
     if alert.condition_type == ConditionType.PERCENT_CHANGE_DOWN:
         pct = _format_signed_percent(asset.change_percent_24h) or "—"
+        safe_pct = html.escape(pct, quote=True)
         return (
             f"{symbol} 24h decline exceeded your downside threshold",
-            f"{symbol} is down <strong>{pct}</strong> over 24h (alert: <strong>{threshold}%</strong> or more). "
-            f"Last price <strong>${price}</strong>. Check whether this is a pullback in a trend "
+            f"{safe_symbol} is down <strong>{safe_pct}</strong> over 24h (alert: <strong>{safe_threshold}%</strong> or more). "
+            f"Last price <strong>{safe_price}</strong>. Check whether this is a pullback in a trend "
             f"or risk that needs hedging.",
             "24h % threshold",
             f"{threshold}%",
         )
+    safe_raw_threshold = html.escape(str(alert.threshold_value), quote=True)
     return (
         f"{symbol} alert condition met",
-        f"Your rule for {symbol} matched at <strong>${price}</strong>.",
+        f"Your rule for {safe_symbol} matched at <strong>{safe_price}</strong> "
+        f"(threshold {safe_raw_threshold}).",
         "Threshold",
         str(alert.threshold_value),
     )

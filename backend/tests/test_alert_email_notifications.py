@@ -99,6 +99,47 @@ def test_build_alert_email_html_includes_trader_fields():
     assert "Triggered:" in plain
 
 
+def test_price_summary_uses_one_dollar_sign():
+    ctx = build_alert_email_context(
+        user=_sample_user(),
+        asset=_sample_asset(),
+        alert=_sample_alert(),
+        frontend_base_url="http://localhost:5173",
+    )
+    assert "$$" not in ctx.condition_summary
+    assert "<strong>$198.50</strong>" in ctx.condition_summary
+    assert "<strong>$195</strong>" in ctx.condition_summary
+
+
+def test_negative_dollar_change_keeps_its_sign():
+    asset = _sample_asset()
+    asset.change_24h = Decimal("-3.25")
+    ctx = build_alert_email_context(
+        user=_sample_user(),
+        asset=asset,
+        alert=_sample_alert(),
+        frontend_base_url="http://localhost:5173",
+    )
+    assert ctx.change_24h == "-$3.25"
+    assert "+$3.25" not in (ctx.change_24h or "")
+
+
+def test_html_summary_escapes_symbol_markup():
+    asset = _sample_asset()
+    asset.symbol = "AAA<script>"
+    asset.name = "Safe Name"
+    ctx = build_alert_email_context(
+        user=_sample_user(),
+        asset=asset,
+        alert=_sample_alert(),
+        frontend_base_url="http://localhost:5173",
+    )
+    html_body = build_alert_email_html(ctx)
+    assert "<script>" not in html_body
+    assert "AAA&lt;script&gt;" in html_body
+    assert "<strong>$198.50</strong>" in html_body
+
+
 def test_build_alert_email_percent_change_condition():
     asset = _sample_asset()
     asset.change_percent_24h = Decimal("-5.2")
@@ -116,6 +157,8 @@ def test_build_alert_email_percent_change_condition():
     )
     assert "24h decline" in ctx.condition_headline
     assert "-5.20%" in ctx.change_percent_24h
+    assert "$$" not in ctx.condition_summary
+    assert "<strong>$198.50</strong>" in ctx.condition_summary
 
 
 @pytest.mark.asyncio
