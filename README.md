@@ -4,14 +4,18 @@
 
 ## 🚀 Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+What `main` actually does:
+
+- 📊 Quote cache for stocks, ETFs, crypto, mutual funds, and indexes (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap). A background job refreshes catalog rows about once a minute. The landing page can show public trending and history without a login.
+- 🔔 Alerts that evaluate today: price above, price below, and 24-hour percent up or down. One-time, hourly, daily, or unlimited repeat. Quiet hours use the UTC clock. Volume, market-cap, portfolio-level, and custom-indicator rules are stored in the schema and rejected by the create API.
+- 📱 Email via the SendGrid HTTP API, SMS and voice via Twilio, and an in-app stream (Server-Sent Events) plus an optional browser notification while the dashboard is open. A missing API key logs a demo line and does **not** count as delivery, so a one-time alert stays armed.
+- 💼 One virtual portfolio per user, manual holdings, and P&L fields recalculated about every five minutes. Holdings must point at a catalog asset.
+- 🎨 Light interface (warm paper, ink navigation, DM Sans). Motion on the main views.
+- 🔒 JWT login and registration, bcrypt passwords, forgot-password through SendGrid (a development reset link when SendGrid is off).
+- 🛡️ Superuser admin at `/admin`: usage, users, health, and top symbols.
+- 📈 History chart on Recharts. No indicator overlays in the UI.
+
+`subscription_tier` (`free` / `pro`) is stored and an admin can set it. The API does not enforce tier limits. `MAX_ALERTS_PER_USER` and the rate-limit settings are configuration only. There is no email or phone verification flow and no refresh-token endpoint.
 
 ## 🛠️ Tech Stack
 
@@ -21,7 +25,7 @@
 - **Redis** - Caching and message broker
 - **SQLAlchemy** - ORM with async support
 - **Celery** - Background task processing
-- **WebSockets** - Real-time updates
+- **Server-Sent Events** - in-app alert stream (`/api/v1/notifications/stream`)
 
 ### Frontend
 - **React + TypeScript** - Type-safe UI development
@@ -29,12 +33,13 @@
 - **TailwindCSS** - Utility-first CSS framework
 - **Framer Motion** - Beautiful animations
 - **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **Recharts** - Price history chart (Lightweight Charts is not used by the UI)
 
 ### Market Data (Free APIs)
+- **Finnhub** - equity quotes when `FINNHUB_API_KEY` is set
 - **yfinance** - Yahoo Finance (stocks, ETFs, indices)
-- **CoinGecko** - Cryptocurrency data
-- **Alpha Vantage** - Backup market data
+- **CoinGecko** and **CoinCap** - cryptocurrency data
+- **Alpha Vantage** - backup quotes. A quote from this provider alone has no trade time.
 
 ## 📋 Prerequisites
 
@@ -173,7 +178,7 @@ DATABASE_URL_SYNC=postgresql://user:password@localhost:5432/marketeye
 # Redis
 REDIS_URL=redis://localhost:6379/0
 
-# JWT
+# JWT — use a long random value. The compose default is a placeholder.
 SECRET_KEY=your-secret-key-here
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
@@ -182,39 +187,38 @@ ACCESS_TOKEN_EXPIRE_MINUTES=1440
 PASSWORD_RESET_TOKEN_EXPIRE_MINUTES=60
 FRONTEND_BASE_URL=http://localhost:5173
 
-# Twilio (SMS/Calls)
+# Twilio (SMS/Calls). Omit all three to log a demo line instead of sending.
 TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=false
 
 # Market Data APIs (optional)
+FINNHUB_API_KEY=
 ALPHA_VANTAGE_API_KEY=your-api-key
 COINGECKO_API_KEY=
 
 # Application
 ENVIRONMENT=development
-CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
+CORS_ORIGINS=http://localhost:5173,http://localhost:3000
 ```
 
-### SMTP setup (email alerts & password reset)
+`CORS_ORIGINS` is split on commas. A JSON list string is not parsed.
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+### SendGrid setup (email alerts & password reset)
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
-3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+Transactional email uses SendGrid's HTTP API: alert notifications and forgot-password messages. The app does not open an SMTP connection.
+
+1. Create a SendGrid API key and a verified sender.
+2. Set `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL`, and `SENDGRID_FROM_NAME` in `backend/.env`. `SENDGRID_FROM_EMAIL` must be a sender SendGrid will accept.
+3. Set `SENDGRID_SANDBOX_MODE=true` only for a smoke test. Sandbox accepts the request and does not deliver.
+4. Set `FRONTEND_BASE_URL` to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com`). Password reset links are `{FRONTEND_BASE_URL}/reset-password?token=...`.
+5. With no API key, forgot-password still returns success and, in development, can include the reset link in the response. The server logs the demo line. A one-time alert is not marked sent.
 
 ### Admin console and API
 
@@ -244,8 +248,9 @@ Interactive documentation: **[`/docs`](http://localhost:8000/docs)** (Swagger UI
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000
 ```
+
+Leave `VITE_API_URL` empty in the production UI image so the browser uses the host it loaded. There is no WebSocket URL.
 
 ## 🏗️ Project Structure
 
@@ -277,35 +282,44 @@ MarketEye/
 └── README.md
 ```
 
-## 🎨 UI Preview
+## 🎨 UI
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+The shipped interface is a light layout: warm paper background, ink navigation, sapphire actions, and white cards. `darkMode` is configured in Tailwind and no page sets the `dark` class. Toasts use a dark chrome. Browser `theme-color` is dark. That is the shell, not a dark product theme.
 
 ## 📱 Key Features
 
-### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+### Alert conditions that run
 
-### Notification Channels
-- SMS via Twilio
-- Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Price above or below a threshold
+- 24-hour percent up or down (`change_percent_24h`). `lookback_period` is stored and not read, so there is no hourly window.
+- Repeat: once, every hour, every day, or unlimited
+- Quiet hours on the UTC clock, with a per-alert override
+- Channels: `EMAIL`, `SMS`, `CALL`, `PUSH` (the SSE stream), `MULTI` (email plus that stream)
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+Create rejects volume, market-cap, and portfolio-value condition types. A failed or demo send does not deactivate a one-time rule and does not increment the trigger count.
+
+### Notification channels
+
+- Email via SendGrid
+- SMS and voice via Twilio
+- In-app stream over Server-Sent Events, optional browser notification, and a short chime while the dashboard is open
+
+Push is not a mobile push product. The stream is connected only while that page is open.
+
+### Portfolio
+
+- One portfolio per user, created on first read
+- Manual holdings. `POST /portfolio/holdings` returns 404 when `asset_id` is not in the catalog
+- Cost basis and P&L fields, refreshed by a Celery task about every five minutes
+- No portfolio-level alert evaluation
+
+### Also in the API
+
+- Watchlists and tracked symbols
+- Public trending and history without a token
+- Admin routes under `/api/v1/admin` for superusers
+- Password reset
+- Historical price backfill tasks
 
 ## 🧪 Testing
 
@@ -314,14 +328,13 @@ The app features a cyberpunk-inspired dark theme with:
 cd backend
 pytest
 
-# Frontend tests
-cd frontend
-npm test
+# Frontend
+# There is no npm test script. `npm run build` typechecks the UI.
 ```
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please read our [Contributing Guide](./CONTRIBUTING.md) for details.
+Contributions are welcome. Open a pull request against `main` with tests for backend changes.
 
 ## 📄 License
 
@@ -333,8 +346,8 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 
 ## 🙏 Acknowledgments
 
-- Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Market data from Finnhub, Yahoo Finance, CoinGecko, CoinCap, and Alpha Vantage
+- Charts by Recharts
 - Icons by Lucide
 
 ---

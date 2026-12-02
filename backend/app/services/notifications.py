@@ -46,10 +46,11 @@ class NotificationService:
             Dict with status and message_id or error
         """
         if not self.twilio_client:
-            # Demo mode - simulate SMS sending
+            # Demo mode is a log line, not a handset delivery. Callers that
+            # arm down a one-time alert only do that when status is "sent".
             logger.info(f"[DEMO MODE] SMS to {to}: {message}")
             return {
-                "status": "sent",
+                "status": "demo",
                 "message_id": f"demo_sms_{hash(message) % 100000}",
                 "provider": "twilio_demo"
             }
@@ -86,10 +87,9 @@ class NotificationService:
             Dict with status and call_id or error
         """
         if not self.twilio_client:
-            # Demo mode - simulate call
             logger.info(f"[DEMO MODE] Call to {to}: {message}")
             return {
-                "status": "sent",
+                "status": "demo",
                 "call_id": f"demo_call_{hash(message) % 100000}",
                 "provider": "twilio_demo"
             }
@@ -135,7 +135,7 @@ class NotificationService:
         """
         if not settings.SENDGRID_API_KEY:
             logger.info(f"[DEMO MODE] Email to {to}: {subject}")
-            return {"status": "sent", "provider": "sendgrid_demo"}
+            return {"status": "demo", "provider": "sendgrid_demo"}
 
         try:
             from sendgrid import SendGridAPIClient
