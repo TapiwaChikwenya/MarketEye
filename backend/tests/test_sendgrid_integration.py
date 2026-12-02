@@ -42,7 +42,7 @@ def test_send_email_demo_mode_when_no_api_key(monkeypatch):
         body="Plain text body",
     ))
 
-    assert result["status"] == "sent"
+    assert result["status"] == "demo"
     assert result["provider"] == "sendgrid_demo"
 
 

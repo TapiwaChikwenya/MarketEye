@@ -62,7 +62,7 @@ export function ForgotPassword() {
                         {resetLink}
                       </a>
                       <p className="mt-2 text-xs text-muted-foreground">
-                        Shown because SMTP is not configured. In production, this link is sent by
+                        Shown because SendGrid is not configured. In production, this link is sent by
                         email only.
                       </p>
                     </div>
