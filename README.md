@@ -4,14 +4,14 @@
 
 ## 🚀 Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- 📊 Quotes for stocks, ETFs, crypto, and mutual funds (Finnhub, yfinance, CoinGecko, Alpha Vantage, CoinCap)
+- 🔔 Alerts the worker evaluates: price above, price below, 24-hour percent up, 24-hour percent down. Volume, market-cap, and portfolio-level rules are rejected at create time. `lookback_period` is stored and not read.
+- 📱 Email via SendGrid, SMS and voice via Twilio, and browser push over Server-Sent Events. A missing provider key is logged as a demo send.
+- 💼 One virtual portfolio per user. Cost is decimal cents. A quote of 0 stays on the book as a total loss. A missing quote keeps the last mark, or cost if the lot was never quoted. Adding the same asset twice returns 409.
+- 🎨 Dark UI on the landing page, dashboard, and admin
+- 🔒 JWT authentication and SendGrid password reset
+- 🌙 Quiet hours compared to UTC, with a per-alert override
+- 📈 Price history chart (1D, 1W, 1M, 3M, 1Y, max). No indicator overlays.
 
 ## 🛠️ Tech Stack
 
@@ -21,7 +21,7 @@
 - **Redis** - Caching and message broker
 - **SQLAlchemy** - ORM with async support
 - **Celery** - Background task processing
-- **WebSockets** - Real-time updates
+- **Server-Sent Events** - Live alert stream (`EventSource` on `/api/v1/notifications/stream`)
 
 ### Frontend
 - **React + TypeScript** - Type-safe UI development
@@ -187,13 +187,11 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=false
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -204,17 +202,17 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Transactional email goes through SendGrid's HTTP API: alert notifications and forgot-password links. The app does not open an SMTP session.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
+1. **Verify a sender** in SendGrid. `SENDGRID_FROM_EMAIL` must be that sender.
 2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
+   - `SENDGRID_API_KEY` — API key with mail send permission.
+   - `SENDGRID_FROM_EMAIL` / `SENDGRID_FROM_NAME` — the From header.
+   - `SENDGRID_SANDBOX_MODE` — `true` validates the request and does not deliver. Leave it `false` in production.
 3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+4. **Without `SENDGRID_API_KEY`**, the API still accepts forgot-password requests. The server logs a demo placeholder instead of delivering mail. Configure SendGrid before relying on password reset or email alerts in production.
 
 ### Admin console and API
 
@@ -244,7 +242,6 @@ Interactive documentation: **[`/docs`](http://localhost:8000/docs)** (Swagger UI
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000
 ```
 
 ## 🏗️ Project Structure
@@ -289,23 +286,23 @@ The app features a cyberpunk-inspired dark theme with:
 ## 📱 Key Features
 
 ### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+- Price above or below a threshold
+- 24-hour percent up or down, using the percent stored on the asset
+- Volume, market-cap, and portfolio dollar rules are not evaluated
+- `lookback_period` is accepted on create and ignored by the worker
 
 ### Notification Channels
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid
+- Browser push via the Server-Sent Events stream
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+### Portfolio
+- One book per user
+- Cost basis in decimal cents
+- A zero quote remains a position worth nothing
+- A missing quote does not remove the lot from the total
+- A second lot of the same asset is rejected with 409
 
 ## 🧪 Testing
 

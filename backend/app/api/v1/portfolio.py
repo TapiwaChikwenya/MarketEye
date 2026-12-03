@@ -15,6 +15,7 @@ from app.schemas.portfolio import (
     PortfolioHoldingCreate,
     PortfolioHoldingResponse,
 )
+from app.services.portfolio_math import position_cost_basis
 
 router = APIRouter()
 
@@ -67,8 +68,20 @@ async def add_holding(
         db.add(portfolio)
         await db.flush()
 
-    # Calculate total cost basis
-    total_cost_basis = float(holding_data.quantity * holding_data.average_cost_basis)
+    existing = await db.execute(
+        select(PortfolioHolding).filter(
+            PortfolioHolding.portfolio_id == portfolio.id,
+            PortfolioHolding.asset_id == holding_data.asset_id,
+        )
+    )
+    if existing.scalars().first() is not None:
+        raise HTTPException(status_code=409, detail="That asset is already in the portfolio")
+
+    # Stay in Decimal. float() turns 0.1 * 0.2 into a binary fraction before
+    # the Numeric column rounds it.
+    total_cost_basis = position_cost_basis(
+        holding_data.quantity, holding_data.average_cost_basis
+    )
 
     # Create holding
     holding = PortfolioHolding(

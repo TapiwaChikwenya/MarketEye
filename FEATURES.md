@@ -70,14 +70,14 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid HTTP API (`SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL`, `SENDGRID_FROM_NAME`)
 - HTML email templates
-- Rich formatting
-- Works out of the box
+- Sandbox mode for smoke tests (`SENDGRID_SANDBOX_MODE`)
+- Demo log line when the API key is absent
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### Push Notifications
+- Browser delivery over the Server-Sent Events stream
+- No mobile app push
 
 ### Advanced Alert Features
 
@@ -85,7 +85,7 @@
 - Set do-not-disturb hours
 - Automatic notification suppression
 - Per-alert override option
-- Timezone-aware
+- Compared to UTC. A timezone stored on the user is not applied.
 
 #### Repeat Behaviors
 - **One-time**: Alert once, then disable
