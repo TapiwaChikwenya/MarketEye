@@ -4,7 +4,7 @@ Portfolio schemas.
 from typing import Optional, List
 from datetime import datetime, date
 from decimal import Decimal
-from pydantic import BaseModel, UUID4
+from pydantic import BaseModel, Field, UUID4
 
 
 class PortfolioHoldingBase(BaseModel):
@@ -17,7 +17,9 @@ class PortfolioHoldingBase(BaseModel):
 
 class PortfolioHoldingCreate(PortfolioHoldingBase):
     """Schema for creating a portfolio holding."""
-    pass
+
+    quantity: Decimal = Field(gt=0)
+    average_cost_basis: Decimal = Field(ge=0)
 
 
 class PortfolioHoldingUpdate(BaseModel):

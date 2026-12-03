@@ -101,13 +101,14 @@ When you run `docker-compose up`, these services start:
 
 ### Enable Email Notifications
 
-Email works out of the box with SMTP. For Gmail:
+Email uses the SendGrid HTTP API. Without `SENDGRID_API_KEY` the server logs a demo send.
 
-1. Create App Password: https://myaccount.google.com/apppasswords
+1. Verify a sender in SendGrid.
 2. Edit `backend/.env`:
    ```env
-   SMTP_USER=your-email@gmail.com
-   SMTP_PASSWORD=your-app-password
+   SENDGRID_API_KEY=your-api-key
+   SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+   SENDGRID_FROM_NAME=MarketEye
    ```
 3. Restart backend: `docker-compose restart backend celery_worker`
 
@@ -280,7 +281,7 @@ npm run build
 
 **Notifications:**
 - Twilio (SMS/Voice - free trial)
-- SMTP (Email - free with Gmail)
+- SendGrid (Email HTTP API)
 
 ## Next Steps
 
@@ -334,7 +335,7 @@ For production deployment, see **SETUP_GUIDE.md** for:
               │ - yfinance       │
               │ - CoinGecko      │
               │ - Twilio         │
-              │ - SMTP           │
+              │ - SendGrid       │
               └──────────────────┘
 ```
 

@@ -293,14 +293,13 @@ TWILIO_PHONE_NUMBER=+1234567890
 docker-compose restart backend celery_worker
 ```
 
-### 2. Email (Gmail)
+### 2. Email (SendGrid)
 
 ```bash
-# Create app password: https://myaccount.google.com/apppasswords
-
-# Edit backend/.env
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-password
+# Verify a sender in SendGrid, then edit backend/.env
+SENDGRID_API_KEY=your-api-key
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
 
 # Restart
 docker-compose restart backend celery_worker

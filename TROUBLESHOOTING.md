@@ -475,4 +475,4 @@ docker images | grep marketeye | awk '{print $3}' | xargs docker rmi
 
 ---
 
-**Remember**: The app is designed to work WITHOUT any external services. No Twilio, no SMTP, no API keys needed. Everything should work in demo mode!
+**Remember**: The app is designed to work WITHOUT any external services. No Twilio, no SendGrid key, no market-data API keys needed. Missing providers are logged as a demo send.

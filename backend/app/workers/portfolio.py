@@ -8,6 +8,7 @@ from app.celery_app import celery_app
 from app.db.base import AsyncSessionLocal
 from app.models.portfolio import Portfolio, PortfolioHolding
 from app.models.asset import Asset
+from app.services.portfolio_math import CENTS, mark_holding
 from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
@@ -57,33 +58,29 @@ async def _calculate_portfolio_values(portfolio: Portfolio, session):
     total_current_value = Decimal(0)
 
     for holding in holdings:
-        # Get asset with current price
         result = await session.execute(select(Asset).filter(Asset.id == holding.asset_id))
         asset = result.scalar_one_or_none()
+        # Numeric 0 is a real quote. Only NULL means "no print".
+        quote = None if asset is None or asset.current_price is None else Decimal(asset.current_price)
+        price, value, pnl, percent = mark_holding(
+            quantity=Decimal(holding.quantity or 0),
+            total_cost_basis=Decimal(holding.total_cost_basis or 0),
+            quote=quote,
+            previous_value=None if holding.current_value is None else Decimal(holding.current_value),
+        )
+        if price is not None:
+            holding.current_price = price
+        holding.current_value = value
+        holding.unrealized_pnl = pnl
+        holding.unrealized_pnl_percent = percent
+        total_cost_basis += Decimal(holding.total_cost_basis or 0)
+        total_current_value += value
 
-        if not asset or not asset.current_price:
-            continue
-
-        # Update holding values
-        current_price = Decimal(asset.current_price)
-        quantity = holding.quantity
-
-        holding.current_price = current_price
-        holding.current_value = current_price * quantity
-        holding.unrealized_pnl = holding.current_value - holding.total_cost_basis
-
-        if holding.total_cost_basis > 0:
-            holding.unrealized_pnl_percent = (
-                (holding.unrealized_pnl / holding.total_cost_basis) * 100
-            )
-
-        total_cost_basis += holding.total_cost_basis
-        total_current_value += holding.current_value
-
-    # Update portfolio totals
+    total_cost_basis = total_cost_basis.quantize(CENTS)
+    total_current_value = total_current_value.quantize(CENTS)
     portfolio.total_cost_basis = total_cost_basis
     portfolio.current_value = total_current_value
-    portfolio.unrealized_pnl = total_current_value - total_cost_basis
+    portfolio.unrealized_pnl = (total_current_value - total_cost_basis).quantize(CENTS)
 
     if total_cost_basis > 0:
         portfolio.unrealized_pnl_percent = (
