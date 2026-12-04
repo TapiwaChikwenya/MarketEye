@@ -13,6 +13,13 @@ from sqlalchemy import select
 logger = logging.getLogger(__name__)
 
 
+def pnl_percent(pnl: Decimal, cost: Decimal) -> Decimal:
+    """Percent P&L. A zero or negative cost basis is 0, not the previous value."""
+    if cost > 0:
+        return (pnl / cost) * 100
+    return Decimal(0)
+
+
 @celery_app.task(name="app.workers.portfolio.update_all_portfolios")
 def update_all_portfolios():
     """Update calculations for all portfolios."""
@@ -71,11 +78,9 @@ async def _calculate_portfolio_values(portfolio: Portfolio, session):
         holding.current_price = current_price
         holding.current_value = current_price * quantity
         holding.unrealized_pnl = holding.current_value - holding.total_cost_basis
-
-        if holding.total_cost_basis > 0:
-            holding.unrealized_pnl_percent = (
-                (holding.unrealized_pnl / holding.total_cost_basis) * 100
-            )
+        holding.unrealized_pnl_percent = pnl_percent(
+            holding.unrealized_pnl, holding.total_cost_basis
+        )
 
         total_cost_basis += holding.total_cost_basis
         total_current_value += holding.current_value
@@ -85,10 +90,9 @@ async def _calculate_portfolio_values(portfolio: Portfolio, session):
     portfolio.current_value = total_current_value
     portfolio.unrealized_pnl = total_current_value - total_cost_basis
 
-    if total_cost_basis > 0:
-        portfolio.unrealized_pnl_percent = (
-            (portfolio.unrealized_pnl / total_cost_basis) * 100
-        )
+    portfolio.unrealized_pnl_percent = pnl_percent(
+        portfolio.unrealized_pnl, total_cost_basis
+    )
 
     portfolio.last_calculated_at = datetime.utcnow()
 

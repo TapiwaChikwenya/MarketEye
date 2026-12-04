@@ -2,8 +2,9 @@
 Celery tasks for alert evaluation and notifications.
 """
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, delete, func
 
@@ -18,6 +19,24 @@ from app.services.email_templates import build_alert_email_context
 from app.services.notifications import notification_service
 
 logger = logging.getLogger(__name__)
+
+
+def clock_in_zone(time_zone: str | None, now: datetime | None = None) -> time:
+    """Wall-clock time in the account timezone. Unknown zones fall back to UTC.
+
+    Quiet-hour settings are local times. Comparing them to ``datetime.utcnow()``
+    suppresses alerts on the wrong side of the window for anyone outside UTC.
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    name = (time_zone or "UTC").strip() or "UTC"
+    try:
+        zone = ZoneInfo(name)
+    except Exception:
+        zone = ZoneInfo("UTC")
+    return now.astimezone(zone).time()
 
 
 def in_quiet_hours(start, end, current) -> bool:
@@ -261,7 +280,7 @@ async def _trigger_alert(alert: AlertRule, session):
         return
 
     if user.quiet_hours_enabled and not alert.override_quiet_hours:
-        current_time = datetime.utcnow().time()
+        current_time = clock_in_zone(getattr(user, "time_zone", None))
         if in_quiet_hours(user.quiet_hours_start, user.quiet_hours_end, current_time):
             logger.info(f"Alert {alert.id} suppressed due to quiet hours")
             return
