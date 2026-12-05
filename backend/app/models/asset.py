@@ -2,7 +2,7 @@
 Asset model.
 """
 from sqlalchemy import Column, String, DateTime, Enum
-from sqlalchemy.dialects.postgresql import UUID
+from app.db.types import GUID
 from sqlalchemy.sql import func
 import uuid
 import enum
@@ -23,7 +23,7 @@ class Asset(Base):
 
     __tablename__ = "assets"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     symbol = Column(String, unique=True, index=True, nullable=False)
     name = Column(String, nullable=False)
     asset_type = Column(Enum(AssetType), nullable=False)

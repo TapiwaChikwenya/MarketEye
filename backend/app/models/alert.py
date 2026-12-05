@@ -2,7 +2,7 @@
 Alert rule model.
 """
 from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean, Enum, Numeric, Integer
-from sqlalchemy.dialects.postgresql import UUID
+from app.db.types import GUID
 from sqlalchemy.sql import func
 import uuid
 import enum
@@ -43,9 +43,9 @@ class AlertRule(Base):
 
     __tablename__ = "alert_rules"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    asset_id = Column(UUID(as_uuid=True), ForeignKey("assets.id", ondelete="CASCADE"), nullable=True)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    asset_id = Column(GUID(), ForeignKey("assets.id", ondelete="CASCADE"), nullable=True)
 
     # Alert configuration
     name = Column(String, nullable=True)  # Optional friendly name

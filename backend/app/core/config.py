@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     # Rate Limiting
     RATE_LIMIT_PER_MINUTE: int = 60
     RATE_LIMIT_PER_HOUR: int = 1000
+    # Trust X-Real-IP only when this process is reachable solely through the
+    # nginx in frontend/nginx.conf. The prod compose file also publishes
+    # port 8000, so the default stays off: a direct caller can set that header.
+    TRUST_PROXY: bool = False
 
     class Config:
         env_file = ".env"

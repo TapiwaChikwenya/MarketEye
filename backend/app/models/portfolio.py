@@ -2,7 +2,7 @@
 Portfolio models.
 """
 from sqlalchemy import Column, String, DateTime, ForeignKey, Numeric, Date
-from sqlalchemy.dialects.postgresql import UUID
+from app.db.types import GUID
 from sqlalchemy.sql import func
 import uuid
 from app.db.base import Base
@@ -13,8 +13,8 @@ class Portfolio(Base):
 
     __tablename__ = "portfolios"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
 
     name = Column(String, default="My Portfolio")
 
@@ -38,9 +38,9 @@ class PortfolioHolding(Base):
 
     __tablename__ = "portfolio_holdings"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    portfolio_id = Column(UUID(as_uuid=True), ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=False)
-    asset_id = Column(UUID(as_uuid=True), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    portfolio_id = Column(GUID(), ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=False)
+    asset_id = Column(GUID(), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
 
     # Position details
     quantity = Column(Numeric(precision=20, scale=8), nullable=False)

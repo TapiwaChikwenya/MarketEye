@@ -2,7 +2,7 @@
 Watchlist models.
 """
 from sqlalchemy import Column, String, DateTime, ForeignKey, Integer
-from sqlalchemy.dialects.postgresql import UUID
+from app.db.types import GUID
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import uuid
@@ -14,8 +14,8 @@ class Watchlist(Base):
 
     __tablename__ = "watchlists"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
 
@@ -35,9 +35,9 @@ class WatchlistAsset(Base):
 
     __tablename__ = "watchlist_assets"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    watchlist_id = Column(UUID(as_uuid=True), ForeignKey("watchlists.id", ondelete="CASCADE"), nullable=False)
-    asset_id = Column(UUID(as_uuid=True), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    watchlist_id = Column(GUID(), ForeignKey("watchlists.id", ondelete="CASCADE"), nullable=False)
+    asset_id = Column(GUID(), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
 
     # For ordering assets within a watchlist
     sort_order = Column(Integer, default=0)

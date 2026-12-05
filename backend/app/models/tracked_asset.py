@@ -2,7 +2,7 @@
 User tracked assets model.
 """
 from sqlalchemy import Column, String, DateTime, Enum, ForeignKey, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from app.db.types import GUID
 from sqlalchemy.sql import func
 import uuid
 from app.db.base import Base
@@ -14,8 +14,8 @@ class TrackedAsset(Base):
 
     __tablename__ = "tracked_assets"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     
     # Asset information (stored directly to avoid foreign key complications)
     symbol = Column(String, nullable=False, index=True)

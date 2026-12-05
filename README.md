@@ -5,7 +5,7 @@
 ## 🚀 Features
 
 - 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
+- 🔔 Smart alerts for price and 24-hour percent change (volume and portfolio rules are rejected until the worker evaluates them)
 - 📱 Multi-channel notifications (SMS, Call, Push, Email)
 - 💼 Virtual portfolio tracking with P&L analytics
 - 🎨 Futuristic dark-themed UI with smooth animations
@@ -187,13 +187,10 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid) — see [email setup](#smtp-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -206,15 +203,11 @@ CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 
 ### SMTP setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Alert email and password-reset mail go out through **SendGrid** (`SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL`, `SENDGRID_FROM_NAME`). The `SMTP_*` names below are not read by the sender. Without a SendGrid key, forgot-password still returns a generic response and, in development, a `reset_link` for local testing. Production does not return that link.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
-3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+1. Set `SENDGRID_API_KEY` and a from-address SendGrid will accept (`SENDGRID_FROM_EMAIL`, `SENDGRID_FROM_NAME`).
+2. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
+3. **Without a SendGrid key**, the API still accepts forgot-password requests, but email is not delivered. In development the response can include `reset_link` for local testing. Production omits it. Configure SendGrid before relying on password reset or email alerts.
 
 ### Admin console and API
 
@@ -289,17 +282,27 @@ The app features a cyberpunk-inspired dark theme with:
 ## 📱 Key Features
 
 ### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+
+The worker evaluates four conditions, using the quote already stored on the asset:
+
+- Price above the threshold
+- Price below the threshold
+- Percent change up, compared with `change_percent_24h`
+- Percent change down, compared with `change_percent_24h`
+
+`lookback_period` is stored when a client sends it. Price history is daily bars, so a 1-hour or 5-minute window is not computed, and the worker does not pretend the 24-hour change is that window. Volume, market-cap, and portfolio-dollar rules are rejected at create time with HTTP 400. Quiet hours are compared with the server UTC clock.
+
+### API rate limit
+
+`RATE_LIMIT_PER_MINUTE` (default 60) and `RATE_LIMIT_PER_HOUR` (default 1000) apply to every `/api/` request. `/health`, `/docs`, and `/` are not counted. The limit is per API process and per TCP peer. A 429 response includes `Retry-After: 60`.
+
+`TRUST_PROXY` defaults to false. Turn it on only when the API is reachable solely through the nginx in `frontend/nginx.conf`, which sets `X-Real-IP` to the address nginx accepted. The prod compose file also publishes port 8000, so leaving the flag off is the safe default: a direct caller cannot mint a new bucket by sending `X-Forwarded-For`. Details: [docs/feature-api-rate-limit.md](docs/feature-api-rate-limit.md).
 
 ### Notification Channels
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid (a missing API key logs a demo result and does not deliver)
+- In-app push over server-sent events
 
 ### Portfolio Analytics
 - Real-time P&L tracking
@@ -313,7 +316,11 @@ The app features a cyberpunk-inspired dark theme with:
 # Backend tests
 cd backend
 pytest
+```
 
+The backend suite uses an in-memory SQLite database. PostgreSQL `UUID` and `JSONB` columns compile to `CHAR` and `JSON` for that dialect only, and the engine pins one connection so `:memory:` is shared across the test client. Production still uses PostgreSQL. `aiosqlite` is a test dependency for that path.
+
+```bash
 # Frontend tests
 cd frontend
 npm test
@@ -333,7 +340,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 
 ## 🙏 Acknowledgments
 
-- Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
+- Market data powered by Yahoo Finance (yfinance), Finnhub, CoinGecko, and Alpha Vantage
 - Charts by TradingView Lightweight Charts
 - Icons by Lucide
 
