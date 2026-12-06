@@ -149,7 +149,7 @@ def _repeat_behavior_label(behavior: RepeatBehavior) -> str:
         RepeatBehavior.ONE_TIME: "One-time (alert will deactivate)",
         RepeatBehavior.ONCE_PER_DAY: "At most once per day",
         RepeatBehavior.ONCE_PER_HOUR: "At most once per hour",
-        RepeatBehavior.UNLIMITED: "Repeats whenever condition is met",
+        RepeatBehavior.UNLIMITED: "At most every 15 minutes while the condition stays true",
     }.get(behavior, str(behavior))
 
 

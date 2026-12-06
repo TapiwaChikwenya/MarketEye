@@ -1611,7 +1611,7 @@ export function Dashboard() {
                     <SelectItem value="ONE_TIME">One Time Only</SelectItem>
                     <SelectItem value="ONCE_PER_HOUR">Once Per Hour</SelectItem>
                     <SelectItem value="ONCE_PER_DAY">Once Per Day</SelectItem>
-                    <SelectItem value="UNLIMITED">Unlimited</SelectItem>
+                    <SelectItem value="UNLIMITED">Unlimited (every 15 min)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

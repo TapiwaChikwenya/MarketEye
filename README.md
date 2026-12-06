@@ -5,8 +5,8 @@
 ## 🚀 Features
 
 - 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
+- 🔔 Price and daily percent-change alerts (threshold must be greater than zero)
+- 📱 Multi-channel notifications (SMS, Call, in-app push, SendGrid email)
 - 💼 Virtual portfolio tracking with P&L analytics
 - 🎨 Futuristic dark-themed UI with smooth animations
 - 🔒 Secure authentication with JWT
@@ -204,17 +204,31 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### Email (alerts and password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Alert mail and forgot-password links go out through **SendGrid**, not SMTP. Set these in `backend/.env`:
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
-3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+- `SENDGRID_API_KEY` — required for real delivery. When it is empty the API still accepts the request and logs a demo send.
+- `SENDGRID_FROM_EMAIL` / `SENDGRID_FROM_NAME` — the From header. The sender must be allowed by the SendGrid account.
+- `SENDGRID_SANDBOX_MODE` — `true` only for smoke tests. SendGrid accepts the call and does not deliver.
+- `FRONTEND_BASE_URL` — exact browser origin, **no trailing slash**. Reset links are `{FRONTEND_BASE_URL}/reset-password?token=...`.
+
+### Alert rules the worker evaluates
+
+The create endpoint accepts only these conditions. Volume, market-cap, and portfolio rules are rejected with HTTP 400 so they cannot sit active and never fire.
+
+| Condition | Fires when |
+|---|---|
+| Price above / below | Last price is on that side of a **positive** threshold |
+| Percent up / down | Daily `change_percent_24h` moves at least that many percent. A negative threshold is rejected, because percent-down compares against `-threshold` |
+
+Repeat behavior:
+
+- **One-time** — send once, then deactivate
+- **Once per hour** / **once per day** — those cooldowns
+- **Unlimited** — stay armed, but not more than once every 15 minutes while the condition remains true (the checker runs about once a minute)
+
+`MAX_ALERTS_PER_USER` (default 100) is enforced on create, counting every rule on the account.
 
 ### Admin console and API
 
@@ -289,17 +303,15 @@ The app features a cyberpunk-inspired dark theme with:
 ## 📱 Key Features
 
 ### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+- Price above/below a positive threshold
+- Daily percent change up/down (`change_percent_24h` only; `lookback_period` is stored and not read)
+- Volume, market-cap, and portfolio conditions are defined on the model and **rejected** until the worker evaluates them
 
 ### Notification Channels
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid
+- In-app push over the server-sent event stream
 
 ### Portfolio Analytics
 - Real-time P&L tracking

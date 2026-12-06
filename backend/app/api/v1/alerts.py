@@ -1,11 +1,13 @@
 """
 Alert endpoints.
 """
+from decimal import Decimal, InvalidOperation
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
+from app.core.config import settings
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
 from app.models.alert import AlertRule, ConditionType
@@ -23,6 +25,23 @@ _IMPLEMENTED_CONDITIONS = {
     ConditionType.PERCENT_CHANGE_UP,
     ConditionType.PERCENT_CHANGE_DOWN,
 }
+
+
+def exceeds_alert_cap(existing: int, limit: int) -> bool:
+    """True when this account already holds `limit` rules (active or not)."""
+    return int(existing) >= int(limit)
+
+
+def require_positive_threshold(value: Decimal | int | float | str | None) -> None:
+    """Price and percent rules compare against a magnitude. Zero and negatives invert the test."""
+    if value is None:
+        return
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, ArithmeticError) as exc:
+        raise HTTPException(status_code=400, detail="Threshold must be a number greater than zero.") from exc
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Threshold must be greater than zero.")
 
 
 def _coerce_asset_type(raw: str | None) -> AssetType:
@@ -100,6 +119,16 @@ async def create_alert(
             status_code=400,
             detail="That condition is not evaluated yet. Use a price or percent-change alert.",
         )
+    require_positive_threshold(alert_data.threshold_value)
+    count_result = await db.execute(
+        select(func.count()).select_from(AlertRule).filter(AlertRule.user_id == current_user.id)
+    )
+    existing = int(count_result.scalar() or 0)
+    if exceeds_alert_cap(existing, settings.MAX_ALERTS_PER_USER):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Alert limit is {settings.MAX_ALERTS_PER_USER} per account.",
+        )
     asset_id = await _resolve_asset_id(db, alert_data)
     payload = alert_data.dict(exclude={"symbol", "asset_type", "asset_name"})
     payload["asset_id"] = asset_id
@@ -153,8 +182,10 @@ async def update_alert(
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
 
-    # Update fields
-    for field, value in alert_update.dict(exclude_unset=True).items():
+    updates = alert_update.dict(exclude_unset=True)
+    if "threshold_value" in updates:
+        require_positive_threshold(updates["threshold_value"])
+    for field, value in updates.items():
         setattr(alert, field, value)
 
     await db.commit()

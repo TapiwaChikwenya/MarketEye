@@ -45,15 +45,13 @@
 - **Price Below**: Alert when asset price drops below threshold
 
 #### Performance Alerts
-- **Percent Change Up**: Alert on X% increase in 24h
-- **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
+- **Percent Change Up**: Alert on X% increase in the daily change figure. Threshold must be greater than zero.
+- **Percent Change Down**: Alert on X% decrease in the daily change figure. Threshold must be greater than zero.
+- **Volume Above**: stored on the model, rejected at create time (the worker does not evaluate it)
+- **Market Cap Above**: stored on the model, rejected at create time
 
 #### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+- **Portfolio Value Up / Down** and **position P&L** are not evaluated. Create returns HTTP 400 for those condition types.
 
 ### Notification Channels
 
@@ -70,14 +68,13 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid (`SENDGRID_API_KEY`). Empty key logs a demo send and does not deliver.
 - HTML email templates
-- Rich formatting
-- Works out of the box
+- Password-reset links use `FRONTEND_BASE_URL`
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### Push Notifications
+- In-app push over server-sent events when the alert channel is push or multi
+- Browser-vendor and mobile push are not implemented
 
 ### Advanced Alert Features
 
@@ -91,7 +88,7 @@
 - **One-time**: Alert once, then disable
 - **Once per hour**: Maximum once per hour
 - **Once per day**: Maximum once per day
-- **Unlimited**: Alert every time condition is met
+- **Unlimited**: Stay armed, at most once every 15 minutes while the condition stays true
 
 #### Smart Debouncing
 - Prevents notification spam
@@ -132,12 +129,12 @@
 ### Watchlist Limits (Free Tier)
 - Max 3 watchlists
 - Max 25 assets per watchlist
-- Max 20 active alerts
+- Max `MAX_ALERTS_PER_USER` rules per account (default 100), counted on create
 
 ### Watchlist Limits (Pro Tier)
 - Unlimited watchlists
 - Unlimited assets per watchlist
-- Unlimited active alerts
+- Same per-account alert cap as every other account (`MAX_ALERTS_PER_USER`, default 100)
 - Priority support
 
 ## 🔐 Security & Privacy
