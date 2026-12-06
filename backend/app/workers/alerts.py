@@ -3,7 +3,7 @@ Celery tasks for alert evaluation and notifications.
 """
 import logging
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select, delete, func
 
@@ -66,6 +66,11 @@ async def _user_over_daily_notification_limit(user_id, session) -> bool:
     return count >= settings.MAX_NOTIFICATIONS_PER_DAY
 
 
+# The worker runs about once a minute. "Unlimited" means stay armed, not
+# send on every tick while the price stays past the line.
+UNLIMITED_COOLDOWN = timedelta(minutes=15)
+
+
 def _repeat_behavior_blocks_retrigger(alert: AlertRule) -> bool:
     """True when repeat_behavior suppresses another send since last_triggered_at."""
     if not alert.last_triggered_at:
@@ -80,6 +85,40 @@ def _repeat_behavior_blocks_retrigger(alert: AlertRule) -> bool:
         return elapsed < timedelta(hours=1)
     if alert.repeat_behavior == RepeatBehavior.ONCE_PER_DAY:
         return elapsed < timedelta(days=1)
+    if alert.repeat_behavior == RepeatBehavior.UNLIMITED:
+        return elapsed < UNLIMITED_COOLDOWN
+    return False
+
+
+def condition_is_met(
+    condition: ConditionType,
+    *,
+    current_price: Decimal | None,
+    change_percent: Decimal | None,
+    threshold: Decimal,
+) -> bool:
+    """Price and percent tests. A non-positive threshold never matches.
+
+    Percent-down uses ``change <= -threshold``. A negative threshold would
+    turn that into ``change <= +N`` and fire on an up day.
+    """
+    try:
+        limit = Decimal(threshold)
+    except (InvalidOperation, TypeError, ValueError, ArithmeticError):
+        return False
+    if limit <= 0:
+        return False
+    if condition == ConditionType.PRICE_ABOVE:
+        return current_price is not None and Decimal(current_price) >= limit
+    if condition == ConditionType.PRICE_BELOW:
+        return current_price is not None and Decimal(current_price) <= limit
+    if change_percent is None:
+        return False
+    change = Decimal(change_percent)
+    if condition == ConditionType.PERCENT_CHANGE_UP:
+        return change >= limit
+    if condition == ConditionType.PERCENT_CHANGE_DOWN:
+        return change <= -limit
     return False
 
 
@@ -221,23 +260,13 @@ async def _should_trigger_alert(alert: AlertRule, session) -> bool:
     if not asset or not asset.current_price:
         return False
 
-    current_price = Decimal(asset.current_price)
-    threshold = alert.threshold_value
-
-    if alert.condition_type == ConditionType.PRICE_ABOVE:
-        return current_price >= threshold
-    elif alert.condition_type == ConditionType.PRICE_BELOW:
-        return current_price <= threshold
-    elif alert.condition_type == ConditionType.PERCENT_CHANGE_UP:
-        if asset.change_percent_24h:
-            change = Decimal(asset.change_percent_24h)
-            return change >= threshold
-    elif alert.condition_type == ConditionType.PERCENT_CHANGE_DOWN:
-        if asset.change_percent_24h:
-            change = Decimal(asset.change_percent_24h)
-            return change <= -threshold
-
-    return False
+    change = Decimal(asset.change_percent_24h) if asset.change_percent_24h else None
+    return condition_is_met(
+        alert.condition_type,
+        current_price=Decimal(asset.current_price),
+        change_percent=change,
+        threshold=alert.threshold_value,
+    )
 
 
 async def _trigger_alert(alert: AlertRule, session):
