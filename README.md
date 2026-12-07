@@ -5,8 +5,8 @@
 ## 🚀 Features
 
 - 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
+- 🔔 Smart alerts for price above/below and percent up/down. Volume, market-cap, and portfolio rules are rejected at create time (the worker does not evaluate them).
+- 📱 Notifications by SMS, voice call, SendGrid email, and in-app live alerts. Browser push is not shipped.
 - 💼 Virtual portfolio tracking with P&L analytics
 - 🎨 Futuristic dark-themed UI with smooth animations
 - 🔒 Secure authentication with JWT
@@ -187,13 +187,10 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=SG.your-key
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -204,17 +201,14 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Email is sent through the **SendGrid HTTP API**, not SMTP. It covers alert notifications and **forgot-password** messages.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
+1. Create a SendGrid API key and set `SENDGRID_API_KEY` in `backend/.env`. A real key starts with `SG.`.
+2. Set `SENDGRID_FROM_EMAIL` and `SENDGRID_FROM_NAME` to an address SendGrid is allowed to send from.
 3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+4. **Without SendGrid**, the API still accepts forgot-password requests, but email is not delivered. In `DEBUG` or `ENVIRONMENT=development` the JSON response includes `reset_link` for local testing. The server logs that a reset was requested and does **not** log the token. A reset link works once: it is bound to the current password hash, so using it again after a successful reset returns 400.
 
 ### Admin console and API
 
@@ -289,17 +283,18 @@ The app features a cyberpunk-inspired dark theme with:
 ## 📱 Key Features
 
 ### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+- Price above/below a threshold
+- Percent change up or down, using the stored 24h change (not a 1-hour window)
+- Volume, market-cap, and portfolio rules are stored in the schema and **rejected** by the API. They do not fire.
+
+One evaluation pass counts sends toward `MAX_NOTIFICATIONS_PER_DAY` (default 50) as it goes, and commits each successful send before the next rule. A failed send does not deactivate a one-time alert.
 
 ### Notification Channels
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid
+- In-app live alerts over server-sent events
+- Browser push is not shipped
 
 ### Portfolio Analytics
 - Real-time P&L tracking

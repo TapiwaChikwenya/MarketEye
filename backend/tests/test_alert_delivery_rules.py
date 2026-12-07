@@ -4,7 +4,7 @@ from datetime import time
 from app.api.v1.alerts import _coerce_asset_type, _IMPLEMENTED_CONDITIONS
 from app.models.alert import ConditionType
 from app.models.asset import AssetType
-from app.workers.alerts import in_quiet_hours
+from app.workers.alerts import in_quiet_hours, over_daily_notification_limit
 
 
 def test_overnight_quiet_hours_cover_both_sides_of_midnight():
@@ -23,6 +23,13 @@ def test_same_day_quiet_hours_do_not_wrap():
     assert in_quiet_hours(start, end, time(12, 0)) is True
     assert in_quiet_hours(start, end, time(8, 59)) is False
     assert in_quiet_hours(start, end, time(18, 0)) is False
+
+
+def test_daily_cap_counts_sends_already_queued_in_this_pass():
+    assert over_daily_notification_limit(49, 0, 50) is False
+    assert over_daily_notification_limit(49, 1, 50) is True
+    assert over_daily_notification_limit(50, 0, 50) is True
+    assert over_daily_notification_limit(0, 50, 50) is True
 
 
 def test_zero_length_quiet_window_does_not_suppress():

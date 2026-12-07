@@ -45,15 +45,13 @@
 - **Price Below**: Alert when asset price drops below threshold
 
 #### Performance Alerts
-- **Percent Change Up**: Alert on X% increase in 24h
-- **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
+- **Percent Change Up**: Alert on X% increase in the stored 24h change
+- **Percent Change Down**: Alert on X% decrease in the stored 24h change
 
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+Volume, market-cap, and portfolio conditions exist on the model and are rejected when a rule is created. The worker does not evaluate them.
+
+#### Portfolio tracking
+Portfolio value and P&L are shown on the dashboard. They do not create alert rules.
 
 ### Notification Channels
 
@@ -70,14 +68,13 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid HTTP API
 - HTML email templates
-- Rich formatting
-- Works out of the box
+- A password-reset link works once, then stops matching the new password hash
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### In-app alerts
+- Live alerts over server-sent events
+- Browser push and a mobile app are not shipped
 
 ### Advanced Alert Features
 
@@ -85,7 +82,7 @@
 - Set do-not-disturb hours
 - Automatic notification suppression
 - Per-alert override option
-- Timezone-aware
+- Compared in UTC (the worker uses `datetime.utcnow()`)
 
 #### Repeat Behaviors
 - **One-time**: Alert once, then disable
