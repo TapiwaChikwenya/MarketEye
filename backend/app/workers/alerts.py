@@ -52,7 +52,16 @@ def _build_alert_message(alert: AlertRule, asset: Asset) -> str:
     )
 
 
-async def _user_over_daily_notification_limit(user_id, session) -> bool:
+def over_daily_notification_limit(stored_sent: int, pending_sent: int, limit: int) -> bool:
+    """True when sent rows plus sends already queued in this pass reach the cap.
+
+    The session does not autoflush, and the pass used to commit once at the
+    end, so a count query could not see earlier sends from the same run.
+    """
+    return (stored_sent + pending_sent) >= limit
+
+
+async def _user_over_daily_notification_limit(user_id, session, pending_sent: int = 0) -> bool:
     """True when the user has hit MAX_NOTIFICATIONS_PER_DAY sent notifications."""
     cutoff = datetime.utcnow() - timedelta(days=1)
     result = await session.execute(
@@ -62,8 +71,10 @@ async def _user_over_daily_notification_limit(user_id, session) -> bool:
             NotificationLog.created_at >= cutoff,
         )
     )
-    count = result.scalar() or 0
-    return count >= settings.MAX_NOTIFICATIONS_PER_DAY
+    count = int(result.scalar() or 0)
+    return over_daily_notification_limit(
+        count, pending_sent, settings.MAX_NOTIFICATIONS_PER_DAY
+    )
 
 
 def _repeat_behavior_blocks_retrigger(alert: AlertRule) -> bool:
@@ -193,13 +204,19 @@ async def _evaluate_all_alerts():
             triggered_count = 0
             for alert in alerts:
                 try:
+                    await session.refresh(alert)
                     if _repeat_behavior_blocks_retrigger(alert):
                         continue
                     if await _should_trigger_alert(alert, session):
-                        await _trigger_alert(alert, session)
-                        triggered_count += 1
+                        if await _trigger_alert(alert, session):
+                            # Commit before the next rule so its cap query sees
+                            # this send. The session does not autoflush, and one
+                            # commit at the end of the pass hid every earlier row.
+                            await session.commit()
+                            triggered_count += 1
                 except Exception as e:
                     logger.error(f"Error evaluating alert {alert.id}: {e}")
+                    await session.rollback()
                     continue
 
             await session.commit()
@@ -240,8 +257,8 @@ async def _should_trigger_alert(alert: AlertRule, session) -> bool:
     return False
 
 
-async def _trigger_alert(alert: AlertRule, session):
-    """Trigger an alert and send notification."""
+async def _trigger_alert(alert: AlertRule, session) -> bool:
+    """Trigger an alert and send notification. True when a send was recorded."""
     result_obj = await session.execute(select(User).filter(User.id == alert.user_id))
     user = result_obj.scalar_one_or_none()
 
@@ -249,7 +266,7 @@ async def _trigger_alert(alert: AlertRule, session):
     asset = result_obj.scalar_one_or_none()
 
     if not user or not asset:
-        return
+        return False
 
     if await _user_over_daily_notification_limit(user.id, session):
         logger.warning(
@@ -258,13 +275,13 @@ async def _trigger_alert(alert: AlertRule, session):
             user.id,
             settings.MAX_NOTIFICATIONS_PER_DAY,
         )
-        return
+        return False
 
     if user.quiet_hours_enabled and not alert.override_quiet_hours:
         current_time = datetime.utcnow().time()
         if in_quiet_hours(user.quiet_hours_start, user.quiet_hours_end, current_time):
             logger.info(f"Alert {alert.id} suppressed due to quiet hours")
-            return
+            return False
 
     message = alert.custom_message or _build_alert_message(alert, asset)
     email_ctx = build_alert_email_context(
@@ -304,6 +321,7 @@ async def _trigger_alert(alert: AlertRule, session):
         sent_at=datetime.utcnow() if delivered else None,
     )
     session.add(log_entry)
+    await session.flush()
 
     # A failed send must not consume a one-time alert. TradingView keeps a
     # once-only alert armed when a schedule blocks delivery; the same rule
@@ -314,8 +332,9 @@ async def _trigger_alert(alert: AlertRule, session):
         if alert.repeat_behavior == RepeatBehavior.ONE_TIME:
             alert.is_active = False
         logger.info(f"Triggered alert {alert.id} for {asset.symbol}")
-    else:
-        logger.info(f"Alert {alert.id} for {asset.symbol} stays active after a failed send")
+        return True
+    logger.info(f"Alert {alert.id} for {asset.symbol} stays active after a failed send")
+    return False
 
 
 @celery_app.task(name="app.workers.alerts.cleanup_old_notifications")

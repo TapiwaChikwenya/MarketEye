@@ -12,27 +12,34 @@ from app.core.security import (
     create_password_reset_token,
     decode_access_token,
     decode_password_reset_token,
+    password_reset_subject,
 )
 from app.db.base import AsyncSessionLocal
 
 
 def test_password_reset_token_roundtrip():
     uid = str(uuid.uuid4())
-    t = create_password_reset_token(uid)
-    assert decode_password_reset_token(t) == uid
-    assert decode_password_reset_token("not-a-jwt") is None
+    hashed = get_password_hash("old-password-1")
+    t = create_password_reset_token(uid, hashed)
+    assert password_reset_subject(t) == uid
+    assert decode_password_reset_token(t, hashed) == uid
+    assert decode_password_reset_token(t, get_password_hash("other-password")) is None
+    assert decode_password_reset_token("not-a-jwt", hashed) is None
+    assert password_reset_subject("not-a-jwt") is None
 
 
 def test_password_reset_token_is_not_an_api_credential():
     uid = str(uuid.uuid4())
-    reset = create_password_reset_token(uid)
+    hashed = get_password_hash("old-password-1")
+    reset = create_password_reset_token(uid, hashed)
     assert decode_access_token(reset) is None
     access = create_access_token({"sub": uid})
     payload = decode_access_token(access)
     assert payload is not None
     assert payload["sub"] == uid
     assert payload["typ"] == "access"
-    assert decode_password_reset_token(access) is None
+    assert decode_password_reset_token(access, hashed) is None
+    assert password_reset_subject(access) is None
 
 
 async def _seed_superuser(email: str, password: str) -> None:
@@ -73,6 +80,42 @@ def test_forgot_password_dev_reset_link_for_existing_user():
         body = r.json()
         assert body.get("reset_link")
         assert "/reset-password?token=" in body["reset_link"]
+
+
+def test_reset_password_link_works_once():
+    email = f"once_{uuid.uuid4().hex[:8]}@test.com"
+    pwd = "testpass123"
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": pwd, "name": "Once"},
+        )
+        assert reg.status_code == 201
+        forgot = client.post("/api/v1/auth/forgot-password", json={"email": email})
+        link = forgot.json()["reset_link"]
+        token = link.split("token=", 1)[1]
+        first = client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": token, "new_password": "newpass123"},
+        )
+        assert first.status_code == 200
+        second = client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": token, "new_password": "otherpass123"},
+        )
+        assert second.status_code == 400
+        login = client.post(
+            "/api/v1/auth/login",
+            data={"username": email, "password": "newpass123"},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        assert login.status_code == 200
+        rejected = client.post(
+            "/api/v1/auth/login",
+            data={"username": email, "password": "otherpass123"},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        assert rejected.status_code == 401
 
 
 def test_reset_password_invalid_token():

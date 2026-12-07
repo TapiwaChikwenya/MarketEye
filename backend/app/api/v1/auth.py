@@ -18,6 +18,7 @@ from app.core.security import (
     create_access_token,
     create_password_reset_token,
     decode_password_reset_token,
+    password_reset_subject,
 )
 from app.models.user import User
 from app.schemas.user import (
@@ -130,7 +131,7 @@ async def forgot_password(
     result = await db.execute(select(User).filter(User.email == str(body.email)))
     user = result.scalar_one_or_none()
     if user and user.is_active:
-        token = create_password_reset_token(str(user.id))
+        token = create_password_reset_token(str(user.id), user.hashed_password)
         base = settings.FRONTEND_BASE_URL.rstrip("/")
         link = f"{base}/reset-password?token={token}"
         subj = "Reset your MarketEye password"
@@ -184,9 +185,8 @@ async def forgot_password(
                     )
         else:
             logger.info(
-                "Password reset for %s (SendGrid not configured). Link: %s",
+                "Password reset requested for %s (SendGrid not configured)",
                 user.email,
-                link,
             )
             if _dev_reset_link_allowed():
                 reset_link = link
@@ -209,16 +209,16 @@ async def reset_password(
             detail="Password must be at least 8 characters",
         )
 
-    uid = decode_password_reset_token(body.token)
-    if not uid:
+    unverified = password_reset_subject(body.token)
+    if not unverified:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired reset link",
         )
 
-    result = await db.execute(select(User).filter(User.id == uuid.UUID(uid)))
+    result = await db.execute(select(User).filter(User.id == uuid.UUID(unverified)))
     user = result.scalar_one_or_none()
-    if not user:
+    if not user or decode_password_reset_token(body.token, user.hashed_password) != str(user.id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired reset link",
