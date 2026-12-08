@@ -3,6 +3,7 @@ Notification service for SMS, calls, and email.
 """
 import asyncio
 import logging
+import xml.sax.saxutils as xml_utils
 from typing import Optional
 from twilio.rest import Client
 from app.core.config import settings
@@ -13,6 +14,25 @@ from app.services.email_templates import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Twilio <Say> rejects markup and speaks the text. Asset names such as
+# "AT&T" and custom messages that contain "<" must be escaped or the call
+# is rejected — and an unescaped message can close the verb early.
+MAX_VOICE_CHARS = 500
+
+
+def voice_twiml(message: str) -> str:
+    """Build a single <Say> document. Element text is XML-escaped."""
+    spoken = "".join(
+        ch for ch in str(message or "") if ch.isprintable() or ch in "\n\t"
+    )
+    spoken = " ".join(spoken.split())
+    if len(spoken) > MAX_VOICE_CHARS:
+        spoken = spoken[: MAX_VOICE_CHARS - 3].rstrip() + "..."
+    if not spoken:
+        spoken = "MarketEye alert"
+    safe = xml_utils.escape(spoken)
+    return f'<Response><Say voice="Polly.Joanna">{safe}</Say></Response>'
 
 
 class NotificationService:
@@ -95,8 +115,7 @@ class NotificationService:
             }
 
         try:
-            # Create TwiML for text-to-speech
-            twiml = f'<Response><Say voice="Polly.Joanna">{message}</Say></Response>'
+            twiml = voice_twiml(message)
 
             call = self.twilio_client.calls.create(
                 twiml=twiml,
