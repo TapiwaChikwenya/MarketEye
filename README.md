@@ -1,40 +1,41 @@
 # MarketEye 📈
 
-**24/7 Investment Watcher** - Monitor markets and assets with intelligent alerts via SMS, calls, push notifications, and email.
+**24/7 Investment Watcher** — catalog quotes, watchlists, a virtual portfolio, and alerts. This page lists what the current tree evaluates. Schema values that the API rejects are called out so they are not treated as live alerts.
 
 ## 🚀 Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- 📊 Catalog quotes for stocks, ETFs, crypto, mutual funds, and indexes. A Celery job refreshes prices about once a minute. The landing page can show public trending, search, history, and market stats without a login (`/api/v1/public`).
+- 🔔 Alerts the worker evaluates: price above, price below, and 24-hour percent up or down (`change_percent_24h`). Create rejects volume, market-cap, and portfolio conditions. `lookback_period` is stored and not read.
+- 📱 Email via the SendGrid HTTP API, SMS and voice via Twilio, an in-app Server-Sent Events stream, and an optional browser notification while the dashboard tab is open. There is no background Web Push subscription.
+- 💼 One virtual portfolio per user. Holdings are manual. P&L is recalculated about every five minutes from the catalog price. A holding whose asset has no current price is left out of that total.
+- 🎨 Warm paper background, DM Sans, dark navigation shell. History chart is Recharts. No indicator overlays.
+- 🔒 JWT login and registration, bcrypt passwords, forgot-password through SendGrid.
+- 🌙 Quiet hours compared with the UTC clock. A per-alert override skips that window. Repeat is one-time, once an hour, once a day, or unlimited.
+- 🛡️ Superuser admin at `/admin` (overview, users, health, top symbols). `is_superuser` is set in the database.
+
+`subscription_tier` is stored and an admin can set it. The API does not enforce tier limits. `MAX_ALERTS_PER_USER` and the rate-limit settings are configuration only. `MAX_NOTIFICATIONS_PER_DAY` (default 50) counts notification rows with status sent in the last 24 hours. There is no email or phone verification and no refresh-token endpoint.
 
 ## 🛠️ Tech Stack
 
 ### Backend
-- **FastAPI** - High-performance Python web framework
-- **PostgreSQL** - Relational database
-- **Redis** - Caching and message broker
-- **SQLAlchemy** - ORM with async support
-- **Celery** - Background task processing
-- **WebSockets** - Real-time updates
+- **FastAPI** - HTTP API
+- **PostgreSQL** - database (asyncpg + SQLAlchemy)
+- **Redis** - Celery broker
+- **Celery** - price refresh, alert evaluation, portfolio math, notification cleanup
+- **Server-Sent Events** - `/api/v1/notifications/stream` (the access token is still a query parameter on this branch)
 
 ### Frontend
-- **React + TypeScript** - Type-safe UI development
-- **Vite** - Lightning-fast build tool
-- **TailwindCSS** - Utility-first CSS framework
-- **Framer Motion** - Beautiful animations
-- **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **React + TypeScript**
+- **Vite**
+- **TailwindCSS**
+- **Framer Motion**
+- **Recharts** - price history (Lightweight Charts is a dependency and is not imported by the UI)
 
-### Market Data (Free APIs)
-- **yfinance** - Yahoo Finance (stocks, ETFs, indices)
-- **CoinGecko** - Cryptocurrency data
-- **Alpha Vantage** - Backup market data
+### Market Data
+- **Finnhub** - equity quotes when `FINNHUB_API_KEY` is set
+- **yfinance** - Yahoo Finance
+- **CoinGecko** and **CoinCap** - crypto
+- **Alpha Vantage** - backup quotes
 
 ## 📋 Prerequisites
 
@@ -187,13 +188,11 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=false
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -204,17 +203,14 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Transactional email uses SendGrid's HTTP API (`NotificationService.send_email`). The app does not open an SMTP connection. `backend/.env.example` lists `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL`, `SENDGRID_FROM_NAME`, and `SENDGRID_SANDBOX_MODE`.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
-3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+1. Create a SendGrid API key with Mail Send and a verified sender. `SENDGRID_FROM_EMAIL` must match that sender.
+2. Set `FRONTEND_BASE_URL` to the origin users type in the browser, with no trailing slash. Reset links are `{FRONTEND_BASE_URL}/reset-password?token=...`.
+3. `SENDGRID_SANDBOX_MODE=true` accepts the request and does not deliver. Use it only for a smoke test.
+4. With no API key, `send_email` logs a demo line and returns status `sent`. The alert worker treats that status as delivery, so a one-time alert is marked triggered. Set a real key before relying on email.
 
 ### Admin console and API
 
@@ -279,33 +275,53 @@ MarketEye/
 
 ## 🎨 UI Preview
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+The signed-in app uses a warm paper background, ink text, and a dark navigation bar (`frontend/src/index.css`). Motion is Framer Motion. The price chart is Recharts.
 
 ## 📱 Key Features
 
-### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+### Alert conditions the worker evaluates
+- Price above or below a threshold
+- 24-hour percent up or down, compared with `change_percent_24h`
+- Repeat: one-time (disarmed only after a send the worker marks delivered), once an hour, once a day, or unlimited
+- Quiet hours on the UTC clock, with a per-alert override
 
-### Notification Channels
+Volume, market-cap, and portfolio-value conditions exist on the enum. `POST /api/v1/alerts/` returns 400 for them. The dashboard create form only offers the four evaluated conditions.
+
+On Postgres, `evaluate_all_alerts` takes `pg_advisory_xact_lock` for the whole pass so two workers cannot both pass the daily cap before either commits. SQLite (the unit-test database) does not take that lock.
+
+### Notification channels
+- Email via SendGrid
 - SMS via Twilio
-- Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Voice via Twilio. The spoken text is XML-escaped and capped at 500 characters, so a name such as `AT&T` or a custom message containing `<` cannot break the `<Say>` verb
+- In-app stream (Server-Sent Events) plus an optional browser `Notification` while this tab is open
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+### Portfolio
+- Manual holdings and cost basis
+- Totals refreshed about every five minutes
+- A holding with no catalog price is skipped for that pass
+
+### HTTP surface
+| Prefix | Role |
+|---|---|
+| `/health` | Process check |
+| `/api/v1/public` | Trending, search, history, market stats |
+| `/api/v1/auth` | Register, login, forgot-password, reset |
+| `/api/v1/users` | Current user |
+| `/api/v1/assets` | Catalog |
+| `/api/v1/watchlists` | Named lists |
+| `/api/v1/alerts` | Rules |
+| `/api/v1/portfolio` | Holdings |
+| `/api/v1/tracked` | Tracked symbols |
+| `/api/v1/notifications` | Log and alert stream |
+| `/api/v1/admin` | Superuser overview |
+
+Interactive docs: `/docs`.
+
+### Background schedule (Celery beat, UTC)
+- Every 60 seconds: refresh catalog prices, then evaluate alerts
+- Every 5 minutes: portfolio totals
+- 00:00 UTC: delete notification logs older than 30 days
+- 22:30 UTC: backfill daily OHLCV
 
 ## 🧪 Testing
 
@@ -334,7 +350,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 ## 🙏 Acknowledgments
 
 - Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Charts by Recharts
 - Icons by Lucide
 
 ---

@@ -1,315 +1,109 @@
-# MarketEye Features
+# MarketEye features
 
-## 🎨 Beautiful User Interface
+What this tree ships. Older copies of this file described volume alerts, SMTP, tier caps, email verification, and a cyberpunk theme. Those are not what the code does.
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+## Purpose
 
-### Dashboard
-- **Live Asset Tiles**: Real-time price updates with sparkline charts
-- **Portfolio Summary**: Total value, daily P&L, top gainers/losers
-- **Alert Status**: Active alerts and recent triggers
-- **Quick Actions**: Search, add assets, create alerts
-- **Cyber Grid Background**: Animated background with subtle grid pattern
+Watch a catalog of market symbols, keep a manual portfolio, and send a notification when a price or 24-hour percent rule matches.
 
-## 📊 Market Data
+## Scope
 
-### Supported Asset Types
-- **Stocks**: US and international equities
-- **Crypto**: Bitcoin, Ethereum, and 1000+ cryptocurrencies
-- **ETFs**: Exchange-traded funds
-- **Mutual Funds**: Mutual fund tracking
-- **Indexes**: S&P 500, NASDAQ, Dow Jones, etc.
+| Area | Shipped | Not evaluated |
+|---|---|---|
+| Quotes | Stocks, ETFs, crypto, mutual funds, indexes | Broker execution |
+| Alerts | Price above, price below, 24h percent up, 24h percent down | Volume, market cap, portfolio dollar moves, custom formulas, indicator overlays |
+| Notify | SendGrid email, Twilio SMS, Twilio voice, SSE stream, browser `Notification` while the tab is open | Background Web Push, SMTP |
+| Portfolio | Manual holdings, cost basis, periodic P&L | Brokerage sync. A holding with no catalog price is skipped |
+| Accounts | JWT, bcrypt, forgot-password, superuser `/admin` | Email or phone verification, refresh tokens, enforced free/pro limits |
 
-### Data Sources (All FREE!)
-- **yfinance**: Yahoo Finance API (no API key needed)
-- **CoinGecko**: Cryptocurrency data (free tier)
-- **Alpha Vantage**: Backup stock data (optional, free tier)
+`subscription_tier` is a column an admin can set. `MAX_ALERTS_PER_USER` and `RATE_LIMIT_PER_MINUTE` are settings nothing reads. `MAX_NOTIFICATIONS_PER_DAY` (default 50) is enforced: sent notification rows in the rolling 24 hours.
 
-### Real-time Updates
-- Price updates every 60 seconds
-- 24/7 monitoring for crypto
-- Market hours detection for stocks
-- Automatic stale data handling
+## Inputs and outputs
 
-## 🔔 Smart Alert System
+| Input | Output |
+|---|---|
+| `POST /api/v1/alerts/` with a price or percent rule | Stored rule. Other condition types return 400 |
+| Celery `evaluate_all_alerts` every 60 seconds | SendGrid, Twilio, and/or SSE when the rule matches and the daily cap and quiet hours allow it |
+| `POST /api/v1/auth/forgot-password` | SendGrid message when `SENDGRID_API_KEY` is set |
+| `GET /api/v1/public/trending` | Public quotes for the landing page |
 
-### Alert Condition Types
+## Dependencies
 
-#### Price-Based Alerts
-- **Price Above**: Alert when asset price goes above threshold
-- **Price Below**: Alert when asset price drops below threshold
+PostgreSQL, Redis, Celery, SendGrid (email), Twilio (SMS and voice), Finnhub / yfinance / CoinGecko / CoinCap / Alpha Vantage (quotes). The UI is React, Vite, Tailwind, and Recharts.
 
-#### Performance Alerts
-- **Percent Change Up**: Alert on X% increase in 24h
-- **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
+## Functional flow
 
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+```mermaid
+flowchart TD
+  Beat[Celery beat every 60s] --> Prices[update_all_asset_prices]
+  Beat --> Eval[evaluate_all_alerts]
+  Eval --> Lock[pg_advisory_xact_lock on Postgres]
+  Lock --> Rule{price or 24h percent}
+  Rule -->|no| Skip[leave the rule armed]
+  Rule -->|yes| Cap{under daily sent cap and outside quiet hours UTC}
+  Cap -->|no| Skip
+  Cap -->|yes| Send[SendGrid or Twilio or SSE]
+  Send --> Log[notification log]
+  Log --> Commit[commit releases the lock]
+```
 
-### Notification Channels
+A second worker blocks on the Postgres lock until the first pass commits, then sees those sent rows. SQLite tests do not take the lock.
 
-#### SMS Notifications
-- Powered by Twilio
-- Instant text messages
-- Custom message support
-- Delivery confirmation
+Voice calls wrap the spoken text in one `<Say>` verb. `&`, `<`, and `>` are XML-escaped and the text is capped at 500 characters.
 
-#### Voice Calls
-- Powered by Twilio
-- Text-to-speech alerts
-- Custom voice messages
-- Call status tracking
+## Architecture
 
-#### Email Notifications
-- SMTP support (Gmail, etc.)
-- HTML email templates
-- Rich formatting
-- Works out of the box
+```mermaid
+flowchart LR
+  UI[React dashboard] --> API[FastAPI /api/v1]
+  API --> DB[(PostgreSQL)]
+  Beat[Celery beat] --> Redis[(Redis)]
+  Redis --> Worker[Celery worker]
+  Worker --> DB
+  Worker --> SG[SendGrid]
+  Worker --> Twilio
+  UI --> SSE[notifications/stream]
+```
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+Quiet hours use `datetime.utcnow()`, not the account timezone. Percent rules read `change_percent_24h`. `lookback_period` is stored and ignored, so a 1-hour window is not a separate calculation.
 
-### Advanced Alert Features
+## Failure paths
 
-#### Quiet Hours
-- Set do-not-disturb hours
-- Automatic notification suppression
-- Per-alert override option
-- Timezone-aware
+| Case | What happens |
+|---|---|
+| SendGrid or Twilio returns an error | The log row is `failed`. A one-time rule stays active |
+| No SendGrid key or Twilio client | The service logs a demo line and returns status `sent`. The worker treats that as delivery |
+| Two workers, Postgres | The advisory lock serializes the pass |
+| Two workers, SQLite | No lock. Do not run two evaluators against SQLite |
+| Volume or portfolio condition | Create returns 400 |
 
-#### Repeat Behaviors
-- **One-time**: Alert once, then disable
-- **Once per hour**: Maximum once per hour
-- **Once per day**: Maximum once per day
-- **Unlimited**: Alert every time condition is met
+## Security
 
-#### Smart Debouncing
-- Prevents notification spam
-- Configurable cooldown periods
-- Per-user rate limits
-- Alert history tracking
+- Passwords are bcrypt hashes. JWTs are signed with `SECRET_KEY`.
+- The alert stream still accepts the access token as a query parameter.
+- Voice text is escaped before it is placed in TwiML.
+- Forgot-password and alert mail go through SendGrid. Click and open tracking are turned off so reset links are not rewritten.
+- Admin routes require `is_superuser`.
 
-## 💼 Portfolio Management
+## Performance
 
-### Virtual Portfolio Tracking
-- Track holdings without connecting brokerage
-- Manual entry of positions
-- Multiple purchase tracking
-- Average cost basis calculation
+- Price refresh and alert evaluation are scheduled every 60 seconds. Portfolio math is every 5 minutes.
+- Notification logs older than 30 days are deleted at 00:00 UTC.
+- Daily OHLCV backfill is scheduled at 22:30 UTC.
+- The evaluation lock is one Postgres transaction per pass, not a lock per alert.
 
-### Portfolio Analytics
-- **Total Value**: Real-time portfolio valuation
-- **Cost Basis**: Total amount invested
-- **Unrealized P&L**: Profit/loss calculation
-- **P&L Percentage**: Return on investment
-- **Asset Allocation**: Breakdown by asset type
-- **Top Gainers/Losers**: Best and worst performers
+## Troubleshooting
 
-### Holdings Management
-- Add holdings with purchase details
-- Update quantity and cost basis
-- Remove sold positions
-- Historical purchase tracking
+| Symptom | Check |
+|---|---|
+| Email never arrives and a one-time alert is already off | `SENDGRID_API_KEY` empty. Demo mode reports `sent` |
+| Voice call fails for a name that contains `&` | Confirm the worker is this build. `voice_twiml` must escape the text |
+| Alert never fires for volume | That condition is rejected at create and is not evaluated |
+| Quiet hours look wrong in the evening | The comparison is UTC |
 
-## 📋 Watchlist Features
+## Tests
 
-### Multiple Watchlists
-- Create unlimited watchlists (free tier: 3)
-- Custom names and descriptions
-- Drag-and-drop ordering
-- Quick toggle show/hide
-
-### Watchlist Limits (Free Tier)
-- Max 3 watchlists
-- Max 25 assets per watchlist
-- Max 20 active alerts
-
-### Watchlist Limits (Pro Tier)
-- Unlimited watchlists
-- Unlimited assets per watchlist
-- Unlimited active alerts
-- Priority support
-
-## 🔐 Security & Privacy
-
-### Authentication
-- JWT token-based authentication
-- Secure password hashing (bcrypt)
-- Email verification
-- Phone number verification (for SMS/calls)
-- Session management
-
-### Data Protection
-- All passwords hashed
-- Sensitive data encrypted at rest
-- HTTPS support (production)
-- CORS protection
-- Rate limiting
-
-### Privacy
-- No trading execution (view only)
-- No brokerage account linking required
-- Optional phone number
-- Data deletion on request
-
-## ⚡ Background Workers
-
-### Celery Tasks
-
-#### Market Data Worker
-- Updates all asset prices every 60 seconds
-- Handles API rate limits
-- Caches results in Redis
-- Error handling and retry logic
-
-#### Alert Evaluation Worker
-- Evaluates all active alerts every 60 seconds
-- Checks alert conditions
-- Triggers notifications
-- Updates alert status
-
-#### Portfolio Calculation Worker
-- Recalculates portfolio values every 5 minutes
-- Updates P&L for all holdings
-- Calculates asset allocation
-- Performance metrics
-
-#### Cleanup Worker
-- Removes old notification logs (30+ days)
-- Database maintenance
-- Runs daily at midnight
-
-## 🌐 API Features
-
-### RESTful API
-- OpenAPI/Swagger documentation
-- JSON request/response
-- Versioned endpoints (/api/v1)
-- Pagination support
-- Error handling with proper HTTP codes
-
-### Authentication
-- OAuth2 password flow
-- Bearer token authentication
-- Token refresh
-- Secure endpoints
-
-### Rate Limiting
-- Per-user rate limits
-- API key support (future)
-- Abuse prevention
-
-## 🐳 DevOps & Deployment
-
-### Docker Support
-- Multi-container setup
-- Production-ready configuration
-- Environment-based config
-- Health checks
-- Auto-restart on failure
-
-### Database Migrations
-- Alembic migration system
-- Version control for schema
-- Rollback support
-- Safe schema updates
-
-### Monitoring
-- Celery Flower dashboard
-- API health endpoints
-- Detailed logging
-- Error tracking
-
-## 📱 Responsive Design
-
-### Desktop
-- Full-featured dashboard
-- Multi-column layouts
-- Hover effects and tooltips
-- Keyboard shortcuts ready
-
-### Tablet
-- Responsive grid layouts
-- Touch-friendly buttons
-- Optimized spacing
-
-### Mobile
-- Mobile-first design
-- Swipe gestures ready
-- Bottom navigation
-- Compact views
-
-## 🎯 Use Cases
-
-### Day Traders
-- Monitor multiple positions
-- Quick price alerts
-- Real-time portfolio tracking
-- SMS notifications for speed
-
-### Long-term Investors
-- Track portfolio performance
-- Monthly/quarterly alerts
-- Email notifications
-- Cost basis tracking
-
-### Crypto Enthusiasts
-- 24/7 crypto monitoring
-- Volatility alerts
-- Multi-exchange support
-- Real-time price updates
-
-### Risk Managers
-- Downside protection alerts
-- Portfolio value alerts
-- Diversification tracking
-- Stop-loss notifications
-
-## 🚀 Coming Soon
-
-- [ ] Mobile apps (iOS/Android)
-- [ ] Browser push notifications
-- [ ] WebSocket real-time updates
-- [ ] Advanced charting with indicators
-- [ ] Backtesting for alert strategies
-- [ ] Social features (share watchlists)
-- [ ] AI-powered insights
-- [ ] Custom alert formulas
-- [ ] Trading view integration
-- [ ] News and sentiment analysis
-
-## 💎 Free vs Pro Tiers
-
-### Free Tier ✨
-- 3 watchlists
-- 25 assets per watchlist
-- 20 active alerts
-- Email notifications
-- Basic portfolio tracking
-- Community support
-
-### Pro Tier 💎
-- Unlimited watchlists
-- Unlimited assets
-- Unlimited alerts
-- All notification channels (SMS, Call, Email, Push)
-- Advanced analytics
-- Backtesting
-- Priority support
-- Custom alert formulas
-- API access
-- $9.99/month
-
----
-
-**MarketEye** - Never miss a market move again! 📈
+```bash
+cd backend
+pytest tests/test_voice_and_eval_lock.py tests/test_alert_delivery_rules.py -q
+```

@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select, delete, func
+from sqlalchemy import select, delete, func, text
 
 from app.celery_app import celery_app
 from app.core.config import settings
@@ -18,6 +18,34 @@ from app.services.email_templates import build_alert_email_context
 from app.services.notifications import notification_service
 
 logger = logging.getLogger(__name__)
+
+# One evaluator at a time. Two Celery workers otherwise both read the daily
+# sent count, both place a call, and both commit. The key is an arbitrary
+# int4 that no other lock in this app uses.
+EVALUATION_LOCK_KEY = 842017
+
+
+def evaluation_lock_key(dialect_name: str) -> int | None:
+    """Postgres advisory-lock id, or None when that database cannot take one.
+
+    ``pg_advisory_xact_lock`` is held until the session commits or rolls
+    back, so the next pass sees the notification rows this pass wrote.
+    The test suite uses SQLite, which has no advisory locks.
+    """
+    if dialect_name == "postgresql":
+        return EVALUATION_LOCK_KEY
+    return None
+
+
+async def _serialize_alert_evaluation(session) -> None:
+    connection = await session.connection()
+    key = evaluation_lock_key(connection.dialect.name)
+    if key is None:
+        return
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:key)"),
+        {"key": key},
+    )
 
 
 def in_quiet_hours(start, end, current) -> bool:
@@ -185,6 +213,7 @@ async def _evaluate_all_alerts():
     """Async implementation of evaluate_all_alerts."""
     async with AsyncSessionLocal() as session:
         try:
+            await _serialize_alert_evaluation(session)
             result = await session.execute(
                 select(AlertRule).filter(AlertRule.is_active == True)
             )
