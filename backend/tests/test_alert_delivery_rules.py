@@ -4,7 +4,11 @@ from datetime import time
 from app.api.v1.alerts import _coerce_asset_type, _IMPLEMENTED_CONDITIONS
 from app.models.alert import ConditionType
 from app.models.asset import AssetType
-from app.workers.alerts import in_quiet_hours
+from app.workers.alerts import (
+    in_quiet_hours,
+    lookback_uses_daily_change,
+    percent_condition_met,
+)
 
 
 def test_overnight_quiet_hours_cover_both_sides_of_midnight():
@@ -35,6 +39,27 @@ def test_only_price_conditions_are_accepted():
     assert ConditionType.PERCENT_CHANGE_DOWN in _IMPLEMENTED_CONDITIONS
     assert ConditionType.VOLUME_ABOVE not in _IMPLEMENTED_CONDITIONS
     assert ConditionType.PORTFOLIO_VALUE_UP not in _IMPLEMENTED_CONDITIONS
+
+
+def test_percent_lookback_uses_only_the_daily_series():
+    assert lookback_uses_daily_change(None) is True
+    assert lookback_uses_daily_change(" 1D ") is True
+    assert lookback_uses_daily_change("24h") is True
+    assert lookback_uses_daily_change("1h") is False
+    assert lookback_uses_daily_change("5m") is False
+    assert lookback_uses_daily_change("7d") is False
+    assert percent_condition_met(
+        ConditionType.PERCENT_CHANGE_UP, "2", "3.5", "1h"
+    ) is False
+    assert percent_condition_met(
+        ConditionType.PERCENT_CHANGE_UP, "2", "3.5", "1d"
+    ) is True
+    assert percent_condition_met(
+        ConditionType.PERCENT_CHANGE_DOWN, "2", "-2.5", None
+    ) is True
+    assert percent_condition_met(
+        ConditionType.PERCENT_CHANGE_DOWN, "2", "-1.0", "1d"
+    ) is False
 
 
 def test_asset_type_coercion_accepts_ui_labels():

@@ -34,6 +34,42 @@ def in_quiet_hours(start, end, current) -> bool:
     return current >= start or current <= end
 
 
+# Percent rules read asset.change_percent_24h. Price history is daily, so an
+# hourly or multi-day lookback must not fire on that series.
+_DAILY_LOOKBACKS = frozenset({"", "1d", "24h", "1day", "1 day"})
+
+
+def lookback_uses_daily_change(raw) -> bool:
+    """True when a percent alert may use the stored 24h change.
+
+    Empty and the daily aliases are that window. Anything else, including
+    ``1h``, ``5m``, and ``7d``, is not evaluated.
+    """
+    if raw is None:
+        return True
+    if not isinstance(raw, str):
+        return False
+    return " ".join(raw.strip().lower().split()) in _DAILY_LOOKBACKS
+
+
+def percent_condition_met(condition_type, threshold, change_percent_24h, lookback_period) -> bool:
+    """Whether a percent-change rule matches the daily series."""
+    if condition_type not in (
+        ConditionType.PERCENT_CHANGE_UP,
+        ConditionType.PERCENT_CHANGE_DOWN,
+    ):
+        return False
+    if not lookback_uses_daily_change(lookback_period):
+        return False
+    if change_percent_24h is None or change_percent_24h == "":
+        return False
+    change = Decimal(str(change_percent_24h))
+    limit = Decimal(str(threshold))
+    if condition_type == ConditionType.PERCENT_CHANGE_UP:
+        return change >= limit
+    return change <= -limit
+
+
 def _condition_text(alert: AlertRule) -> str:
     return {
         ConditionType.PRICE_ABOVE: f"above ${alert.threshold_value}",
@@ -228,14 +264,16 @@ async def _should_trigger_alert(alert: AlertRule, session) -> bool:
         return current_price >= threshold
     elif alert.condition_type == ConditionType.PRICE_BELOW:
         return current_price <= threshold
-    elif alert.condition_type == ConditionType.PERCENT_CHANGE_UP:
-        if asset.change_percent_24h:
-            change = Decimal(asset.change_percent_24h)
-            return change >= threshold
-    elif alert.condition_type == ConditionType.PERCENT_CHANGE_DOWN:
-        if asset.change_percent_24h:
-            change = Decimal(asset.change_percent_24h)
-            return change <= -threshold
+    elif alert.condition_type in (
+        ConditionType.PERCENT_CHANGE_UP,
+        ConditionType.PERCENT_CHANGE_DOWN,
+    ):
+        return percent_condition_met(
+            alert.condition_type,
+            threshold,
+            asset.change_percent_24h,
+            alert.lookback_period,
+        )
 
     return False
 

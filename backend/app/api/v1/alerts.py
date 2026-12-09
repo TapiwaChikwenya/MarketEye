@@ -11,6 +11,7 @@ from app.models.user import User
 from app.models.alert import AlertRule, ConditionType
 from app.models.asset import Asset, AssetType
 from app.schemas.alert import AlertRuleCreate, AlertRuleUpdate, AlertRuleResponse
+from app.workers.alerts import lookback_uses_daily_change
 
 router = APIRouter()
 
@@ -99,6 +100,17 @@ async def create_alert(
         raise HTTPException(
             status_code=400,
             detail="That condition is not evaluated yet. Use a price or percent-change alert.",
+        )
+    if alert_data.condition_type in (
+        ConditionType.PERCENT_CHANGE_UP,
+        ConditionType.PERCENT_CHANGE_DOWN,
+    ) and not lookback_uses_daily_change(alert_data.lookback_period):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Percent alerts use the daily change only. "
+                "Omit lookback_period or set it to 1d."
+            ),
         )
     asset_id = await _resolve_asset_id(db, alert_data)
     payload = alert_data.dict(exclude={"symbol", "asset_type", "asset_name"})

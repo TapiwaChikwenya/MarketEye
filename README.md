@@ -5,13 +5,13 @@
 ## 🚀 Features
 
 - 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
+- 🔔 Price alerts and daily percent-change alerts. Volume, market-cap, and portfolio conditions are not evaluated
+- 📱 Email via SendGrid, SMS and voice via Twilio, in-app push over server-sent events
 - 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- 🎨 Warm paper UI, dark navigation, sapphire accent
+- 🔒 JWT authentication
+- 🌙 Quiet hours evaluated in UTC
+- 📈 Price charts rendered with Recharts
 
 ## 🛠️ Tech Stack
 
@@ -21,7 +21,7 @@
 - **Redis** - Caching and message broker
 - **SQLAlchemy** - ORM with async support
 - **Celery** - Background task processing
-- **WebSockets** - Real-time updates
+- **Server-sent events** - In-app alert push
 
 ### Frontend
 - **React + TypeScript** - Type-safe UI development
@@ -277,29 +277,35 @@ MarketEye/
 └── README.md
 ```
 
-## 🎨 UI Preview
+## 🎨 UI
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+The signed-in app uses a warm paper field, ink navigation, and a sapphire primary. Motion comes from Framer Motion. `PriceChart` renders with Recharts. `lightweight-charts` is installed and is not what that chart draws.
 
 ## 📱 Key Features
 
-### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+### Alert conditions that fire
 
-### Notification Channels
+```mermaid
+flowchart TD
+    A[Active alert] --> B{Condition}
+    B -->|price above or below| C[Compare spot price to threshold]
+    B -->|percent up or down| D{lookback empty, 1d, or 24h?}
+    D -->|yes| E[Compare change_percent_24h to threshold]
+    D -->|no| F[Do not fire]
+    B -->|volume, market cap, portfolio| G[Rejected at create time]
+```
+
+- Price above or below a threshold, using the asset's current price.
+- Percent up or down, using `change_percent_24h` only. `lookback_period` may be omitted or set to `1d` / `24h`. `1h`, `5m`, and multi-day values are rejected on create and do not fire if a row already has them. Price history is daily, so those windows are not treated as the 24-hour series.
+- Volume, market-cap, and portfolio conditions exist on the model and are rejected when you create an alert. The worker does not evaluate them.
+
+### Notification channels
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid
+- In-app push over server-sent events
+
+A failed send does not consume a one-time alert. Quiet hours use UTC.
 
 ### Portfolio Analytics
 - Real-time P&L tracking
@@ -334,7 +340,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 ## 🙏 Acknowledgments
 
 - Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Charts in the app by Recharts
 - Icons by Lucide
 
 ---
