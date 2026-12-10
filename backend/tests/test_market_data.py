@@ -614,3 +614,90 @@ async def test_get_historical_data_intraday_bypasses_db(monkeypatch):
 
     assert db_called["count"] == 0, "Intraday should not query price_history"
     assert result is not None
+
+
+@pytest.mark.asyncio
+async def test_weekly_and_monthly_history_do_not_reuse_daily_bars(monkeypatch):
+    """1Y uses 1wk and ALL uses 1mo. A full daily cache must not stand in."""
+    import app.services.market_data as md_module
+
+    db_called = {"count": 0}
+    stored = {"count": 0}
+
+    async def tracking_query(*args, **kwargs):
+        db_called["count"] += 1
+        return [
+            {
+                "timestamp": "2026-01-01",
+                "open": 1.0,
+                "high": 1.0,
+                "low": 1.0,
+                "close": 1.0,
+                "volume": 1.0,
+            }
+        ] * 300
+
+    async def tracking_store(*args, **kwargs):
+        stored["count"] += 1
+
+    weekly = [
+        {
+            "timestamp": "2026-01-05",
+            "open": 2.0,
+            "high": 3.0,
+            "low": 1.0,
+            "close": 2.5,
+            "volume": 9.0,
+        }
+    ]
+
+    async def fake_fetch(self, symbol, asset_type, period, interval):
+        assert interval in {"1wk", "1mo"}
+        return weekly
+
+    monkeypatch.setattr(md_module, "_query_price_history", tracking_query)
+    monkeypatch.setattr(md_module, "_store_history_points", tracking_store)
+    monkeypatch.setattr(md_module.MarketDataService, "_fetch_history_from_apis", fake_fetch)
+
+    service = MarketDataService()
+    weekly_result = await service.get_historical_data("AAPL", AssetType.STOCK, "1y", "1wk")
+    monthly_result = await service.get_historical_data("AAPL", AssetType.STOCK, "max", "1mo")
+
+    assert db_called["count"] == 0
+    assert stored["count"] == 0
+    assert weekly_result == weekly
+    assert monthly_result == weekly
+
+
+@pytest.mark.asyncio
+async def test_daily_history_still_uses_price_history_when_full(monkeypatch):
+    import app.services.market_data as md_module
+
+    points = [
+        {
+            "timestamp": "2026-03-02",
+            "open": 10.0,
+            "high": 11.0,
+            "low": 9.0,
+            "close": 10.5,
+            "volume": 100.0,
+        }
+    ]
+    fetch_called = {"count": 0}
+
+    async def tracking_query(*args, **kwargs):
+        return points
+
+    async def fake_fetch(self, symbol, asset_type, period, interval):
+        fetch_called["count"] += 1
+        return []
+
+    monkeypatch.setattr(md_module, "_query_price_history", tracking_query)
+    monkeypatch.setattr(md_module, "_expected_trading_days", lambda *args, **kwargs: 1)
+    monkeypatch.setattr(md_module.MarketDataService, "_fetch_history_from_apis", fake_fetch)
+
+    service = MarketDataService()
+    result = await service.get_historical_data("AAPL", AssetType.STOCK, "1mo", "1d")
+
+    assert fetch_called["count"] == 0
+    assert result == points

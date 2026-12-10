@@ -1341,15 +1341,22 @@ class MarketDataService:
     ) -> Optional[List[Dict[str, Any]]]:
         """Get historical price data.
 
-        For daily+ intervals: reads from Postgres price_history first, falls
-        back to external APIs only when local data is insufficient.
-        For intraday intervals (5m, 15m, 30m, 1h): fetches on-demand from
-        APIs with Redis caching (not stored in DB).
-        """
-        is_intraday = interval in ("1m", "5m", "15m", "30m", "60m", "1h")
+        Daily bars (``1d``) read Postgres ``price_history`` first and fall
+        back to external APIs only when local data is insufficient. Those
+        rows are one session per date, so they are the wrong shape for a
+        weekly or monthly chart.
 
-        if is_intraday:
-            return await self._fetch_history_from_apis(symbol, asset_type, period, interval)
+        Intraday (``1m`` through ``1h``), weekly (``1wk``), and monthly
+        (``1mo``) fetch from the provider. They are not written back into
+        ``price_history``, which would store a week-long candle as one day.
+        """
+        normalized = (interval or "1d").strip().lower()
+        is_intraday = normalized in ("1m", "5m", "15m", "30m", "60m", "1h")
+
+        if is_intraday or normalized != "1d":
+            return await self._fetch_history_from_apis(
+                symbol, asset_type, period, normalized
+            )
 
         from_date, to_date = _period_to_date_range(period)
 
@@ -1362,7 +1369,7 @@ class MarketDataService:
             return db_points
 
         api_points = await self._fetch_history_from_apis(
-            symbol, asset_type, period, interval
+            symbol, asset_type, period, normalized
         )
 
         if api_points:

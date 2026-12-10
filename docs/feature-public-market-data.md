@@ -93,6 +93,31 @@ flowchart TD
 - Crypto price fetch maps symbols to CoinGecko IDs, returns core fields, and caches results.
 - Trending endpoint returns partial data when some providers fail (graceful degradation).
 
+## History intervals
+
+`GET /api/v1/public/history` and the asset history route take `period` and `interval`. The price chart asks for:
+
+| Chart | period | interval | Source |
+|---|---|---|---|
+| 1D | `1d` | `5m` | Provider. Not stored in `price_history`. |
+| 1W | `5d` | `30m` | Provider. Not stored. |
+| 1M | `1mo` | `1d` | `price_history` when it covers about 70% of the sessions in the range; otherwise the provider, and those daily bars are stored. |
+| 3M | `3mo` | `1d` | Same daily cache. |
+| 1Y | `1y` | `1wk` | Provider. A full daily cache is not reused. Weekly bars are not written into `price_history`. |
+| ALL | `max` | `1mo` | Provider. Monthly bars are not written into `price_history`. |
+
+```mermaid
+flowchart TD
+    Chart["PriceChart period and interval"] --> History["GET /api/v1/public/history"]
+    History --> Daily{"interval is 1d?"}
+    Daily -->|no| Provider["Provider fetch. Do not store."]
+    Daily -->|yes| Cache["price_history"]
+    Cache -->|enough daily rows| DailyBars["Return daily bars"]
+    Cache -->|sparse| ProviderDaily["Provider fetch, then store daily bars"]
+```
+
+Failure path: a provider error on a weekly or monthly request returns the provider's empty result. It does not substitute daily candles. A provider error on a sparse daily request still returns whatever daily rows were already stored.
+
 ## Operational Notes
 - Set `FINNHUB_API_KEY` for reliable stock data; without it, only yfinance (rate-limited) is available.
 - Monitor circuit breaker state changes in logs (`CircuitBreaker OPEN for {provider}`).
