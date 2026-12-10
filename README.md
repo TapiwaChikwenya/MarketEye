@@ -4,14 +4,14 @@
 
 ## 🚀 Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- 📊 Quotes for stocks, ETFs, crypto, and mutual funds (yfinance, with Finnhub, Alpha Vantage, CoinGecko, and CoinCap in the provider chain)
+- 🔔 Alerts that are evaluated: price above, price below, and 24-hour percent up or down. Volume, market-cap, and portfolio-value conditions exist on the schema and are rejected on create until evaluation exists for them
+- 📱 SMS and voice via Twilio, email via SendGrid, and a server-sent event stream for in-app notifications
+- 💼 Virtual portfolio holdings
+- 🎨 Warm paper UI with a dark navigation shell
+- 🔒 JWT authentication
+- 🌙 Quiet hours, evaluated on the UTC clock
+- 📈 Recharts price chart: 1D and 1W are intraday from the provider; 1M and 3M are daily bars from `price_history` when that cache is full; 1Y (weekly) and ALL (monthly) always come from the provider so a daily cache cannot stand in for a longer bar
 
 ## 🛠️ Tech Stack
 
@@ -21,7 +21,7 @@
 - **Redis** - Caching and message broker
 - **SQLAlchemy** - ORM with async support
 - **Celery** - Background task processing
-- **WebSockets** - Real-time updates
+- **Server-Sent Events** - In-app notification stream
 
 ### Frontend
 - **React + TypeScript** - Type-safe UI development
@@ -29,7 +29,7 @@
 - **TailwindCSS** - Utility-first CSS framework
 - **Framer Motion** - Beautiful animations
 - **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **Recharts** - Price charts (1D, 1W, 1M, 3M, 1Y, ALL)
 
 ### Market Data (Free APIs)
 - **yfinance** - Yahoo Finance (stocks, ETFs, indices)
@@ -187,13 +187,11 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=SG.your-sendgrid-api-key-here
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=false
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -204,17 +202,14 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Transactional email (alert notifications and forgot-password links) goes out through SendGrid's HTTP API. The app does not open an SMTP session.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
+1. Create a key at [SendGrid API keys](https://app.sendgrid.com/settings/api_keys) with Mail Send access.
+2. Set `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL`, and `SENDGRID_FROM_NAME` in `backend/.env`. `SENDGRID_FROM_EMAIL` must match a verified sender. `SENDGRID_SANDBOX_MODE=true` accepts the request and does not deliver.
 3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+4. **Without `SENDGRID_API_KEY`**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder and returns `sendgrid_demo`. Configure SendGrid before relying on password reset or email alerts in production.
 
 ### Admin console and API
 
@@ -279,33 +274,33 @@ MarketEye/
 
 ## 🎨 UI Preview
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+The UI is warm paper with a dark navigation shell (`frontend/src/index.css`):
+- Sapphire primary and a brass accent
+- Framer Motion on the landing page, navigation, and asset tiles
+- Recharts price chart
+- Responsive layout
 
 ## 📱 Key Features
 
 ### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+Evaluated today:
+- Price above or below a threshold
+- Percent up or down, compared with the stored 24-hour change
+
+Not evaluated (create returns 400):
+- Volume above
+- Market cap above
+- Portfolio value up or down
 
 ### Notification Channels
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid
+- In-app updates via the notification event stream
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+### Portfolio
+- The API stores a portfolio and its holdings
+- The dashboard market summary shows gainer and loser counts from public quotes
 
 ## 🧪 Testing
 
@@ -314,9 +309,10 @@ The app features a cyberpunk-inspired dark theme with:
 cd backend
 pytest
 
-# Frontend tests
+# Frontend typecheck and lint (there is no frontend unit-test script)
 cd frontend
-npm test
+npm run build
+npm run lint
 ```
 
 ## 🤝 Contributing
@@ -333,8 +329,8 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 
 ## 🙏 Acknowledgments
 
-- Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Market data from Yahoo Finance (yfinance), Finnhub, Alpha Vantage, CoinGecko, and CoinCap
+- Price chart by Recharts
 - Icons by Lucide
 
 ---
