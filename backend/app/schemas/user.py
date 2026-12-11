@@ -53,7 +53,7 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ForgotPasswordResponse(BaseModel):
-    """Forgot-password response (reset_link only when dev + SMTP not configured)."""
+    """Forgot-password response (reset_link only in dev when SendGrid is not configured)."""
     detail: str
     reset_link: Optional[str] = None
 

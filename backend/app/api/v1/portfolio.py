@@ -1,12 +1,14 @@
 """
 Portfolio endpoints.
 """
-from typing import List
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
+from app.models.asset import Asset
 from app.models.portfolio import Portfolio, PortfolioHolding
 from app.schemas.portfolio import (
     PortfolioCreate,
@@ -14,6 +16,10 @@ from app.schemas.portfolio import (
     PortfolioWithHoldings,
     PortfolioHoldingCreate,
     PortfolioHoldingResponse,
+)
+from app.services.portfolio_math import (
+    adjust_portfolio_cache,
+    validated_holding_cost,
 )
 
 router = APIRouter()
@@ -56,7 +62,17 @@ async def add_holding(
     current_user: User = Depends(get_current_active_user)
 ):
     """Add a holding to the portfolio."""
-    # Get or create portfolio
+    try:
+        total_cost_basis = validated_holding_cost(
+            holding_data.quantity, holding_data.average_cost_basis
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    asset_result = await db.execute(select(Asset).filter(Asset.id == holding_data.asset_id))
+    if asset_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
     result = await db.execute(
         select(Portfolio).filter(Portfolio.user_id == current_user.id)
     )
@@ -67,8 +83,7 @@ async def add_holding(
         db.add(portfolio)
         await db.flush()
 
-    # Calculate total cost basis
-    total_cost_basis = float(holding_data.quantity * holding_data.average_cost_basis)
+    adjust_portfolio_cache(portfolio, cost_delta=total_cost_basis, value_delta=None)
 
     # Create holding
     holding = PortfolioHolding(
@@ -115,5 +130,13 @@ async def remove_holding(
     if not holding:
         raise HTTPException(status_code=404, detail="Holding not found")
 
+    value_delta = (
+        None if holding.current_value is None else -Decimal(holding.current_value)
+    )
+    adjust_portfolio_cache(
+        portfolio,
+        cost_delta=-Decimal(holding.total_cost_basis),
+        value_delta=value_delta,
+    )
     await db.delete(holding)
     await db.commit()
