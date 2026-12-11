@@ -614,3 +614,39 @@ async def test_get_historical_data_intraday_bypasses_db(monkeypatch):
 
     assert db_called["count"] == 0, "Intraday should not query price_history"
     assert result is not None
+
+
+def test_quote_change_text_keeps_zero_and_drops_blanks():
+    from app.services.market_data import quote_change_text
+
+    assert quote_change_text(0) == "0"
+    assert quote_change_text(0.0) == "0.0"
+    assert quote_change_text(-1.5) == "-1.5"
+    assert quote_change_text(None) is None
+    assert quote_change_text("") is None
+    assert quote_change_text("  ") is None
+    assert quote_change_text("0.0000") == "0.0000"
+
+
+def test_yfinance_flat_session_reports_zero_change(monkeypatch):
+    class DummyTicker:
+        def __init__(self, symbol: str):
+            self.info = {
+                "currentPrice": 100.0,
+                "previousClose": 100.0,
+                "longName": "Flat Co",
+                "exchange": "NASDAQ",
+                "currency": "USD",
+                "marketCap": 10,
+                "volume": 5,
+            }
+
+        def history(self, period: str = "1d"):
+            return pd.DataFrame({"Close": [100.0]})
+
+    monkeypatch.setattr(yf, "Ticker", DummyTicker)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    quote = YFinanceProvider().fetch_quote_sync("FLAT")
+    assert quote is not None
+    assert quote["change_24h"] == "0.0"
+    assert quote["change_percent_24h"] == "0.0"

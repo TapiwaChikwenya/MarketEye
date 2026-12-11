@@ -28,6 +28,24 @@ from app.models.asset import AssetType
 
 logger = logging.getLogger(__name__)
 
+
+def quote_change_text(value: Any) -> Optional[str]:
+    """Render a quote change, keeping a real zero.
+
+    ``if change else None`` treats ``0`` and ``0.0`` as missing, so a flat
+    session was stored as no change and percent alerts could not see 0%.
+    ``None`` and blank strings stay missing. Negative moves are kept.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        return text
+    return str(value)
+
+
 # ---------------------------------------------------------------------------
 # Lazy settings accessor (avoids import-time pydantic validation in tests)
 # ---------------------------------------------------------------------------
@@ -517,8 +535,8 @@ class AlphaVantageProvider(MarketDataProvider):
             "current_price": str(price),
             "market_cap": "",
             "volume_24h": str(gq.get("06. volume", "")),
-            "change_24h": str(change) if change else None,
-            "change_percent_24h": str(change_pct) if change_pct else None,
+            "change_24h": quote_change_text(change),
+            "change_percent_24h": quote_change_text(change_pct),
             "last_updated": datetime.now(UTC).isoformat(),
             "name": symbol.upper(),
             "exchange": "AlphaVantage",
@@ -597,8 +615,8 @@ class YFinanceProvider(MarketDataProvider):
             "current_price": str(current_price) if current_price else None,
             "market_cap": str(info.get("marketCap", "")),
             "volume_24h": str(info.get("volume", "")),
-            "change_24h": str(change_24h) if change_24h else None,
-            "change_percent_24h": str(change_percent_24h) if change_percent_24h else None,
+            "change_24h": quote_change_text(change_24h),
+            "change_percent_24h": quote_change_text(change_percent_24h),
             "last_updated": datetime.now(UTC).isoformat(),
             "name": info.get("longName") or info.get("shortName") or symbol.upper(),
             "exchange": info.get("exchange", ""),
@@ -639,8 +657,8 @@ class YFinanceProvider(MarketDataProvider):
             "current_price": str(current_price) if current_price else None,
             "market_cap": str(info.get("totalAssets", "")),
             "volume_24h": str(info.get("volume", "")),
-            "change_24h": str(change_24h) if change_24h else None,
-            "change_percent_24h": str(change_percent_24h) if change_percent_24h else None,
+            "change_24h": quote_change_text(change_24h),
+            "change_percent_24h": quote_change_text(change_percent_24h),
             "last_updated": datetime.now(UTC).isoformat(),
             "name": info.get("longName") or info.get("shortName") or symbol,
             "exchange": info.get("exchange", "Mutual Fund"),
@@ -1030,7 +1048,11 @@ class CoinCapProvider(MarketDataProvider):
             "market_cap": str(entry.get("marketCapUsd", "")),
             "volume_24h": str(entry.get("volumeUsd24Hr", "")),
             "change_24h": None,
-            "change_percent_24h": str(round(float(change_pct), 5)) if change_pct else None,
+            "change_percent_24h": (
+                quote_change_text(round(float(change_pct), 5))
+                if change_pct is not None and str(change_pct).strip() != ""
+                else None
+            ),
             "last_updated": datetime.now(UTC).isoformat(),
             "name": entry.get("name", original_symbol.upper()),
             "exchange": "CoinCap",
