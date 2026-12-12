@@ -405,6 +405,49 @@ class TestStaticStockSearch:
 
 
 @pytest.mark.asyncio
+async def test_get_asset_price_uses_nav_for_mutual_funds(monkeypatch):
+    """Workers and /assets/{id}/price must not price a fund as a stock."""
+    service = MarketDataService()
+    calls: list[tuple[str, str]] = []
+
+    async def crypto(symbol: str):
+        calls.append(("crypto", symbol))
+        return {"symbol": symbol}
+
+    async def stock(symbol: str):
+        calls.append(("stock", symbol))
+        return {"symbol": symbol}
+
+    async def fund(symbol: str):
+        calls.append(("fund", symbol))
+        return {"symbol": symbol, "current_price": "12.50"}
+
+    async def etf(symbol: str):
+        calls.append(("etf", symbol))
+        return {"symbol": symbol, "asset_type": "ETF"}
+
+    monkeypatch.setattr(service, "get_crypto_price", crypto)
+    monkeypatch.setattr(service, "get_stock_price", stock)
+    monkeypatch.setattr(service, "get_mutual_fund_price", fund)
+    monkeypatch.setattr(service, "get_etf_price", etf)
+
+    fund_quote = await service.get_asset_price("FXAIX", AssetType.MUTUAL_FUND)
+    await service.get_asset_price("SPY", AssetType.ETF)
+    await service.get_asset_price("AAPL", AssetType.STOCK)
+    await service.get_asset_price("BTC", AssetType.CRYPTO)
+    await service.get_asset_price("^GSPC", AssetType.INDEX)
+
+    assert fund_quote["current_price"] == "12.50"
+    assert calls == [
+        ("fund", "FXAIX"),
+        ("etf", "SPY"),
+        ("stock", "AAPL"),
+        ("crypto", "BTC"),
+        ("stock", "^GSPC"),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_search_assets_returns_static_stocks_without_api(monkeypatch):
     """Searching AAPL should return Apple Inc. from static DB, no API calls needed."""
     api_calls = {"count": 0}
