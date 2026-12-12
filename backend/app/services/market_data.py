@@ -1296,9 +1296,17 @@ class MarketDataService:
     async def get_asset_price(
         self, symbol: str, asset_type: AssetType
     ) -> Optional[Dict[str, Any]]:
-        """Get asset price based on asset type."""
+        """Get asset price based on asset type.
+
+        Mutual funds use NAV (`navPrice`). Sending them through the stock
+        quote path misses that field and often returns no price at all.
+        """
         if asset_type == AssetType.CRYPTO:
             return await self.get_crypto_price(symbol)
+        if asset_type == AssetType.MUTUAL_FUND:
+            return await self.get_mutual_fund_price(symbol)
+        if asset_type == AssetType.ETF:
+            return await self.get_etf_price(symbol)
         return await self.get_stock_price(symbol)
 
     async def get_mutual_fund_price(

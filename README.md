@@ -4,14 +4,19 @@
 
 ## 🚀 Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- 📊 Market quotes for stocks, ETFs, crypto, and mutual funds (funds use NAV)
+- 🔔 Alerts the worker evaluates: price above, price below, and 24-hour percent up or down
+- 📱 Notifications that send: SMS, voice call, and email (SendGrid)
+- 💼 Portfolio lots with cost and P&L from stored prices
+- 🎨 Warm paper pages with a dark navigation bar
+- 🔒 JWT authentication, password reset, and a superuser admin console
+- 🌙 Quiet hours and per-account notification preferences
+- 📈 Price history charts (Recharts)
+
+Volume, market-cap, and portfolio-level alert types exist on the model. Creating
+those rules is rejected. The worker does not evaluate them. Push is a channel
+name on the model and is not a delivery path. Percent alerts use
+`change_percent_24h`, not a 1-hour or 7-day window.
 
 ## 🛠️ Tech Stack
 
@@ -29,7 +34,7 @@
 - **TailwindCSS** - Utility-first CSS framework
 - **Framer Motion** - Beautiful animations
 - **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **Recharts** - Price history charts (`frontend/src/components/PriceChart.tsx`)
 
 ### Market Data (Free APIs)
 - **yfinance** - Yahoo Finance (stocks, ETFs, indices)
@@ -187,13 +192,11 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=SG.your-key
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=false
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -204,17 +207,18 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Transactional email (alert notifications and forgot-password links) goes through
+the SendGrid v3 HTTP API. There is no SMTP client in this tree.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
+1. Create a SendGrid API key and a verified sender.
+2. Set these in `backend/.env`:
+   - `SENDGRID_API_KEY` — the key (it starts with `SG.`).
+   - `SENDGRID_FROM_EMAIL` / `SENDGRID_FROM_NAME` — the verified sender recipients see.
+   - `SENDGRID_SANDBOX_MODE` — `true` validates the request and does not deliver. Leave it `false` when you want mail to send.
 3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+4. **Without a SendGrid key**, the API still accepts forgot-password requests, but email is not delivered. In development the server can log a reset link. Configure SendGrid before relying on password reset or email alerts. This tree pins `yfinance==0.2.36`. Upstream 1.8.0 (3 Nov 2026) was not applied on the 2026-12-12 check.
 
 ### Admin console and API
 
@@ -277,35 +281,38 @@ MarketEye/
 └── README.md
 ```
 
-## 🎨 UI Preview
+## 🎨 UI
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+Pages use a warm paper background (`--background: 40 33% 97%` in `frontend/src/index.css`) and a dark ink navigation bar. Price history is drawn with Recharts.
 
-## 📱 Key Features
+## 📱 What ships
 
-### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+### Quotes
+- Stocks and indexes use the stock provider chain (Finnhub, then yfinance, then Alpha Vantage when configured).
+- ETFs use that same chain and are labeled ETF.
+- Crypto uses CoinGecko, then CoinCap when enabled.
+- Mutual funds use yfinance NAV (`navPrice`), including when a worker or `GET /assets/{id}/price` refreshes a `MUTUAL_FUND` row.
+- Public trending and `GET /api/v1/public/asset/{symbol}/price` follow the same split.
 
-### Notification Channels
+### Alert conditions the worker evaluates
+- Price above or below a threshold
+- 24-hour percent up or down (`change_percent_24h`)
+
+Volume, market-cap, portfolio-value, and custom-indicator rules are not evaluated. Create rejects the unimplemented condition types.
+
+### Notification channels that send
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- Email via SendGrid
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+### Portfolio
+- Lot tracking with cost and P&L from the stored price
+- Public landing summary of gainers and losers
+
+### Accounts
+- Register, login, JWT
+- Forgot-password and reset-password
+- Superuser admin console at `/admin`
 
 ## 🧪 Testing
 
@@ -334,7 +341,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 ## 🙏 Acknowledgments
 
 - Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Charts by Recharts
 - Icons by Lucide
 
 ---
