@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Search, TrendingUp, TrendingDown, Wallet, Bell, Settings, RefreshCw, LogOut, 
@@ -24,6 +24,14 @@ import { userService, CONTACT_METHODS, TIME_ZONES, UpdateUserData } from '@/serv
 import { watchlistsService, WatchlistWithAssetsDetail } from '@/services/watchlists';
 import { alertsService, CONDITION_TYPE_LABELS, conditionLabel, SUPPORTED_CONDITION_TYPES, ConditionType, CreateAlertData, NotificationChannel, RepeatBehavior } from '@/services/alerts';
 import { trackedService, TrackedAsset, TrackAssetData } from '@/services/tracked';
+import {
+  applyDirectQuote,
+  applyTrendingQuotes,
+  mapPool,
+  preserveQuotes,
+  quoteSymbol,
+  replaceWithQuotes,
+} from '@/lib/trackedQuotes';
 import { notificationsService } from '@/services/notifications';
 import { useNotifications, useNotificationState } from '@/hooks/useNotifications';
 import { useAlertStream, playAlertSound, type AlertEvent } from '@/hooks/useAlertStream';
@@ -71,6 +79,8 @@ export function Dashboard() {
   
   // Tracked assets (from database)
   const [trackedAssets, setTrackedAssets] = useState<TrackedAsset[]>([]);
+  const trackedRef = useRef(trackedAssets);
+  trackedRef.current = trackedAssets;
   const [showTrackedSection, setShowTrackedSection] = useState(true);
   const [selectedChartAsset, setSelectedChartAsset] = useState<TrackedAsset | null>(null);
 
@@ -121,7 +131,7 @@ export function Dashboard() {
     repeat_behavior: 'ONE_TIME',
   });
 
-  const fetchTrendingData = useCallback(async (isRefresh = false) => {
+  const fetchTrendingData = useCallback(async (isRefresh = false, trackedOverride?: TrackedAsset[]) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     
@@ -157,9 +167,31 @@ export function Dashboard() {
       setAssets(uniqueBySymbol);
       setMarketSummary(data.market_summary);
       setLastUpdate(new Date());
-      
-      // Update tracked assets with latest prices
-      updateTrackedAssetPrices(combinedAssets);
+
+      const source = trackedOverride ?? trackedRef.current;
+      const { updated, missing } = applyTrendingQuotes(source, combinedAssets);
+      const quotedMissing = await mapPool(missing, 4, async (item) => {
+        try {
+          const priceRes = await api.get(
+            `/public/asset/${encodeURIComponent(item.symbol)}/price`,
+            { params: { asset_type: item.asset_type || 'STOCK' } },
+          );
+          return applyDirectQuote(item, priceRes.data);
+        } catch (quoteError) {
+          console.error(`Quote failed for ${item.symbol}:`, quoteError);
+          return item;
+        }
+      });
+      const priced = replaceWithQuotes(updated, quotedMissing);
+      const pricedBySymbol = new Map(priced.map((item) => [quoteSymbol(item.symbol), item]));
+      setTrackedAssets((prev) => {
+        const base = prev.length ? prev : source;
+        return replaceWithQuotes(base, priced);
+      });
+      setSelectedChartAsset((current) => {
+        if (!current) return current;
+        return pricedBySymbol.get(quoteSymbol(current.symbol)) ?? current;
+      });
     } catch (error) {
       console.error('Error fetching trending data:', error);
       toast.error('Failed to fetch market data');
@@ -168,20 +200,6 @@ export function Dashboard() {
       setRefreshing(false);
     }
   }, []);
-
-  const updateTrackedAssetPrices = (latestAssets: Asset[]) => {
-    setTrackedAssets(prev => prev.map(tracked => {
-      const updated = latestAssets.find(a => a.symbol === tracked.symbol);
-      if (updated) {
-        return {
-          ...tracked,
-          current_price: updated.current_price,
-          change_percent_24h: updated.change_percent_24h,
-        };
-      }
-      return tracked;
-    }));
-  };
 
   const fetchUserData = useCallback(async () => {
     try {
@@ -195,13 +213,13 @@ export function Dashboard() {
       setUser(userData);
       setWatchlists(watchlistsData);
       setAlerts(alertsData);
-      setTrackedAssets(trackedData);
-      
-      // Auto-select first tracked asset for chart when none selected yet
+      const kept = preserveQuotes(trackedData, trackedRef.current);
+      setTrackedAssets(kept);
+
       if (trackedData.length > 0) {
-        setSelectedChartAsset((prev) => prev ?? trackedData[0]);
+        setSelectedChartAsset((prev) => prev ?? kept[0]);
       }
-      
+
       setSettingsForm({
         name: userData.name || '',
         phone_number: userData.phone_number || '',
@@ -209,14 +227,22 @@ export function Dashboard() {
         time_zone: userData.time_zone,
         quiet_hours_enabled: userData.quiet_hours_enabled,
       });
+      return kept;
     } catch (error) {
       console.error('Error fetching user data:', error);
+      return trackedRef.current;
     }
   }, []);
 
   useEffect(() => {
-    fetchTrendingData();
-    fetchUserData();
+    let cancelled = false;
+    (async () => {
+      const tracked = await fetchUserData();
+      if (!cancelled) await fetchTrendingData(false, tracked);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [fetchTrendingData, fetchUserData]);
 
   useEffect(() => {

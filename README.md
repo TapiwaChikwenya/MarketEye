@@ -29,7 +29,7 @@
 - **TailwindCSS** - Utility-first CSS framework
 - **Framer Motion** - Beautiful animations
 - **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **Recharts** - Price history charts on the dashboard
 
 ### Market Data (Free APIs)
 - **yfinance** - Yahoo Finance (stocks, ETFs, indices)
@@ -306,6 +306,7 @@ The app features a cyberpunk-inspired dark theme with:
 - Asset allocation breakdown
 - Performance metrics
 - Top gainers/losers
+- **My Portfolio** prices every tracked symbol. Names on the public trending list use that payload. Every other symbol is quoted from `GET /api/v1/public/asset/{symbol}/price` (four at a time). A tile shows an em dash until a quote arrives. A known `0%` day stays `0%`. A failed refresh keeps the last price.
 
 ## 🧪 Testing
 
@@ -334,7 +335,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 ## 🙏 Acknowledgments
 
 - Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Charts by Recharts
 - Icons by Lucide
 
 ---

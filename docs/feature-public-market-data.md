@@ -5,7 +5,7 @@ Provide unauthenticated, zero-credential market data to power the landing page a
 
 ## Scope
 - Endpoints: `/api/v1/public/trending`, `/api/v1/public/market-stats`, `/api/v1/public/history`, `/api/v1/public/asset/{symbol}/price`, `/api/v1/public/asset/{symbol}/history`, `/api/v1/public/search`.
-- Consumers: `frontend/src/pages/Landing.tsx`, future marketing pages, monitoring checks.
+- Consumers: `frontend/src/pages/Landing.tsx`, the signed-in portfolio tab in `Dashboard.tsx`, future marketing pages, monitoring checks.
 
 ## Inputs & Outputs
 - Inputs: optional query params (`symbol`, `asset_type`, `period`, `interval`, `q`).
@@ -92,6 +92,27 @@ flowchart TD
 - Stock price fetch caches responses and computes percent change from previous close.
 - Crypto price fetch maps symbols to CoinGecko IDs, returns core fields, and caches results.
 - Trending endpoint returns partial data when some providers fail (graceful degradation).
+
+## Portfolio quotes
+
+The landing list is a fixed symbol set. **My Portfolio** still has to price holdings that are not on that list.
+
+```mermaid
+flowchart TD
+  Dash[Dashboard refresh] --> Trend["GET /public/trending"]
+  Trend --> Match{Symbol on the list?}
+  Match -->|yes| Use[Use that quote]
+  Match -->|no| Direct["GET /public/asset/{symbol}/price"]
+  Direct --> Tile[Tile and chart]
+  Use --> Tile
+  Direct -->|error| Keep[Keep the previous quote]
+```
+
+1. After tracked holdings load, the dashboard requests trending data.
+2. Symbols present there take that price, including a real `0` percent change.
+3. Every other holding is quoted from `GET /api/v1/public/asset/{symbol}/price`, four at a time.
+4. A failed quote leaves the last good price in place. A holding with no quote yet shows an em dash, not `$0.00`.
+5. A later reload of the account list keeps quotes already on screen.
 
 ## Operational Notes
 - Set `FINNHUB_API_KEY` for reliable stock data; without it, only yfinance (rate-limited) is available.
