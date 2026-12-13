@@ -58,9 +58,13 @@ export function PriceChart({
     setError(null);
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/v1/public/history?symbol=${symbol}&asset_type=${assetType}&period=${selectedPeriod.value}&interval=${selectedPeriod.interval}`
-      );
+      const params = new URLSearchParams({
+        symbol,
+        asset_type: assetType,
+        period: selectedPeriod.value,
+        interval: selectedPeriod.interval,
+      });
+      const response = await fetch(`${API_URL}/api/v1/public/history?${params.toString()}`);
       const result = await response.json();
 
       if (result.data && result.data.length > 0) {
@@ -96,9 +100,14 @@ export function PriceChart({
     return `$${price.toFixed(2)}`;
   };
 
-  const priceChange = parseFloat(changePercent || '0');
+  const changeKnown = changePercent != null && String(changePercent).trim() !== '' && !Number.isNaN(parseFloat(changePercent));
+  const priceChange = changeKnown ? parseFloat(changePercent as string) : 0;
   const isPositive = priceChange >= 0;
-  const chartColor = isPositive ? 'hsl(217, 91%, 44%)' : 'hsl(0, 72%, 51%)';
+  const chartColor = !changeKnown
+    ? 'hsl(220, 9%, 46%)'
+    : isPositive
+      ? 'hsl(217, 91%, 44%)'
+      : 'hsl(0, 72%, 51%)';
 
   // Calculate chart stats
   const minPrice = data.length > 0 ? Math.min(...data.map(d => d.close)) : 0;
@@ -163,10 +172,16 @@ export function PriceChart({
           </div>
           <div className={cn(
             "flex items-center justify-end gap-1 text-sm",
-            isPositive ? 'text-success' : 'text-destructive'
+            !changeKnown ? 'text-muted-foreground' : isPositive ? 'text-success' : 'text-destructive'
           )}>
-            {isPositive ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-            {isPositive ? '+' : ''}{priceChange.toFixed(2)}% (24h)
+            {changeKnown ? (
+              <>
+                {isPositive ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+                {isPositive ? '+' : ''}{priceChange.toFixed(2)}% (24h)
+              </>
+            ) : (
+              '— 24h'
+            )}
           </div>
         </div>
       </div>
@@ -270,9 +285,9 @@ export function PriceChart({
         <div>
           <div className="text-xs text-muted-foreground">Volume</div>
           <div className="font-semibold">
-            {data.length > 0 
+            {data.length > 0 && Number.isFinite(data[data.length - 1].volume)
               ? (data[data.length - 1].volume / 1000000).toFixed(2) + 'M'
-              : '-'
+              : '—'
             }
           </div>
         </div>

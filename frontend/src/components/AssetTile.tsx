@@ -10,9 +10,10 @@ interface AssetTileProps {
 }
 
 export function AssetTile({ asset, onClick }: AssetTileProps) {
-  const changePercent = asset.change_percent_24h ? parseFloat(asset.change_percent_24h) : 0;
-  const isPositive = changePercent >= 0;
-  const price = asset.current_price ? parseFloat(asset.current_price) : 0;
+  const changeKnown = asset.change_percent_24h != null && String(asset.change_percent_24h).trim() !== '';
+  const changePercent = changeKnown ? parseFloat(asset.change_percent_24h as string) : 0;
+  const isPositive = changeKnown && changePercent >= 0;
+  const priceKnown = asset.current_price != null && String(asset.current_price).trim() !== '';
 
   return (
     <motion.div
@@ -26,13 +27,17 @@ export function AssetTile({ asset, onClick }: AssetTileProps) {
       <Card
         className={cn(
           'relative overflow-hidden border-border/80 bg-card transition-shadow duration-300 hover:shadow-md',
-          isPositive ? 'hover:border-success/30' : 'hover:border-destructive/25'
+          !changeKnown
+            ? 'hover:border-border'
+            : isPositive
+              ? 'hover:border-success/30'
+              : 'hover:border-destructive/25'
         )}
       >
         <div
           className={cn(
             'pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 hover:opacity-100',
-            isPositive ? 'bg-success/[0.06]' : 'bg-destructive/[0.06]'
+            !changeKnown ? 'bg-transparent' : isPositive ? 'bg-success/[0.06]' : 'bg-destructive/[0.06]'
           )}
         />
 
@@ -45,24 +50,30 @@ export function AssetTile({ asset, onClick }: AssetTileProps) {
             <div
               className={cn(
                 'flex items-center gap-1 rounded-full border border-border/80 px-2 py-1 text-xs font-medium',
-                isPositive ? 'bg-success/10 text-foreground' : 'bg-destructive/10 text-destructive'
+                !changeKnown
+                  ? 'bg-muted text-muted-foreground'
+                  : isPositive
+                    ? 'bg-success/10 text-foreground'
+                    : 'bg-destructive/10 text-destructive'
               )}
             >
-              {isPositive ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+              {changeKnown ? (isPositive ? <TrendingUp size={12} /> : <TrendingDown size={12} />) : <Activity size={12} />}
               {asset.asset_type}
             </div>
           </div>
 
           <div className="mb-4">
-            <div className="text-3xl font-semibold tracking-tight mb-1">{formatCurrency(price)}</div>
+            <div className="text-3xl font-semibold tracking-tight mb-1">
+              {priceKnown ? formatCurrency(asset.current_price as string) : '—'}
+            </div>
             <div className="flex items-center gap-2">
               <span
                 className={cn(
                   'text-sm font-medium',
-                  isPositive ? 'text-success' : 'text-destructive'
+                  !changeKnown ? 'text-muted-foreground' : isPositive ? 'text-success' : 'text-destructive'
                 )}
               >
-                {formatPercent(changePercent)}
+                {changeKnown ? formatPercent(changePercent) : '—'}
               </span>
               <span className="text-xs text-muted-foreground">24h</span>
             </div>
