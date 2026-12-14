@@ -36,6 +36,10 @@
 - **CoinGecko** - Cryptocurrency data
 - **Alpha Vantage** - Backup market data
 
+Daily price history skips a bar when open, high, low, or close is missing or
+not a finite number. That gap is not stored as `$0.00`. A real close of zero
+is kept. One bad timestamp does not drop the rest of that symbol's bars.
+
 ## 📋 Prerequisites
 
 - Python 3.11+
