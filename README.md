@@ -4,14 +4,16 @@
 
 ## 🚀 Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- 📊 Market quotes for stocks, ETFs, crypto, mutual funds, and indexes
+- 🔔 Alert rules for price above, price below, and 24h percent up or down
+- 📱 Email via SendGrid, SMS and voice via Twilio, in-app push via server-sent events
+- 💼 Portfolio holdings with cost basis and unrealized P&L
+- 📌 Per-user tracked symbols and watchlists
+- 🎨 Warm paper UI, sapphire primary, dark navigation shell
+- 🔒 JWT login, forgot-password, and reset-password
+- 🌙 Quiet hours compared in UTC
+- 📈 Recharts area chart for public history
+- 🛡️ Superuser admin overview, user flags, and system health
 
 ## 🛠️ Tech Stack
 
@@ -29,7 +31,7 @@
 - **TailwindCSS** - Utility-first CSS framework
 - **Framer Motion** - Beautiful animations
 - **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **Recharts** - Area chart for public price history
 
 ### Market Data (Free APIs)
 - **yfinance** - Yahoo Finance (stocks, ETFs, indices)
@@ -187,13 +189,11 @@ TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API) — see [SendGrid setup](#sendgrid-setup-email-alerts--password-reset)
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=false
 
 # Market Data APIs (optional)
 ALPHA_VANTAGE_API_KEY=your-api-key
@@ -204,17 +204,14 @@ ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts & password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
+Transactional email uses the **SendGrid v3 HTTP API**: alert notifications, and **forgot-password** messages that contain a reset link.
 
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
+1. Create a SendGrid API key and set `SENDGRID_API_KEY` in `backend/.env`. Keys used by this app start with `SG.`.
+2. Set `SENDGRID_FROM_EMAIL` and `SENDGRID_FROM_NAME` to a sender SendGrid allows. `SENDGRID_SANDBOX_MODE=true` validates the request and does not deliver.
 3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+4. **Without SendGrid**, the API still accepts forgot-password requests, but email is not delivered. In development the server can include `reset_link` in the JSON response. Configure SendGrid before relying on password reset or email alerts in production.
 
 ### Admin console and API
 
@@ -277,35 +274,51 @@ MarketEye/
 └── README.md
 ```
 
-## 🎨 UI Preview
+## 🎨 UI
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+The signed-in app uses a warm paper background, ink text, and a sapphire primary. The navigation and marketing hero use a dark shell. Charts are Recharts area charts, not a candlestick library. Routes:
+
+| Path | Who |
+|---|---|
+| `/` | Landing, public quotes and history |
+| `/login`, `/register` | Account |
+| `/forgot-password`, `/reset-password` | Password reset |
+| `/dashboard` | Signed-in watcher |
+| `/admin` | Superuser only |
 
 ## 📱 Key Features
 
-### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
-- Volume spikes
-- Portfolio-level alerts
-- Custom indicator-based alerts
+### Alert conditions the worker evaluates
 
-### Notification Channels
-- SMS via Twilio
-- Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+`evaluate_all_alerts` compares the stored quote:
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+- Price at or above the threshold
+- Price at or below the threshold
+- 24h percent change at or above the threshold
+- 24h percent change at or below the negative threshold
+
+`volume_above` and `market_cap_above` can be stored on a rule. This worker does not evaluate them. A failed send does not mark a one-time alert as fired. Quiet hours use UTC. The daily notification cap counts sent rows from the last 24 hours.
+
+### Notification channels
+
+- Email via SendGrid
+- SMS and voice via Twilio
+- In-app push by publishing to the server-sent event stream
+
+### Portfolio
+
+Holdings with a current price update cost basis, current value, and unrealized P&L. A holding with no current price is left out of that pass.
+
+### Tracked symbols
+
+`POST /api/v1/tracked` and `POST /api/v1/tracked/sync` accept `STOCK`, `CRYPTO`, `ETF`, `MUTUAL_FUND` (or `mutual fund`), and `INDEX`. Any other type, or a blank symbol, is **422**. They are not stored as stocks.
+
+```mermaid
+flowchart TD
+  body[Track or sync body] --> parse[Normalize ticker and asset type]
+  parse -->|unknown type or blank symbol| reject[HTTP 422, nothing stored]
+  parse -->|known| save[Insert tracked_assets row]
+```
 
 ## 🧪 Testing
 
@@ -334,7 +347,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 ## 🙏 Acknowledgments
 
 - Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Charts by Recharts
 - Icons by Lucide
 
 ---

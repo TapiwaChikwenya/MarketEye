@@ -6,6 +6,7 @@ responses must not include user data or secrets.
 """
 import asyncio
 import logging
+import math
 import time
 from typing import Any, Dict, List, Tuple
 
@@ -110,6 +111,35 @@ async def get_trending_assets() -> Dict[str, Any]:
     return result
 
 
+def accumulate_market_change(
+    total_change: float,
+    count: int,
+    gainers: int,
+    losers: int,
+    raw_pct: Any,
+) -> tuple[float, int, int, int]:
+    """Fold one 24h percent into the landing summary.
+
+    Missing, non-numeric, and non-finite values are ignored. A real 0% still
+    counts toward the average and is neither a gainer nor a loser.
+    """
+    if raw_pct is None or isinstance(raw_pct, bool):
+        return total_change, count, gainers, losers
+    try:
+        change = float(raw_pct)
+    except (TypeError, ValueError):
+        return total_change, count, gainers, losers
+    if not math.isfinite(change):
+        return total_change, count, gainers, losers
+    total_change += change
+    count += 1
+    if change > 0:
+        gainers += 1
+    elif change < 0:
+        losers += 1
+    return total_change, count, gainers, losers
+
+
 async def _fetch_trending_data() -> Dict[str, Any]:
     """Fetch fresh trending data from all providers."""
     trending_symbols = {
@@ -158,18 +188,15 @@ async def _fetch_trending_data() -> Dict[str, Any]:
         if bucket:
             results[bucket].append(data)
 
-        raw_pct = data.get("change_percent_24h")
-        if raw_pct is not None:
-            try:
-                change = float(raw_pct)
-            except (ValueError, TypeError):
-                continue
-            total_change += change
-            count += 1
-            if change > 0:
-                results["market_summary"]["gainers"] += 1
-            elif change < 0:
-                results["market_summary"]["losers"] += 1
+        total_change, count, gainers, losers = accumulate_market_change(
+            total_change,
+            count,
+            results["market_summary"]["gainers"],
+            results["market_summary"]["losers"],
+            data.get("change_percent_24h"),
+        )
+        results["market_summary"]["gainers"] = gainers
+        results["market_summary"]["losers"] = losers
 
     if count > 0:
         results["market_summary"]["avg_change_24h"] = round(total_change / count, 2)
