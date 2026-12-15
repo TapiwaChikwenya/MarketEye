@@ -1,6 +1,7 @@
 """
 Tracked assets endpoints - persistent user tracking.
 """
+import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +14,51 @@ from app.models.tracked_asset import TrackedAsset
 from app.models.asset import AssetType
 
 router = APIRouter()
+
+_SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,31}$")
+_ASSET_TYPES = {
+    "STOCK": AssetType.STOCK,
+    "CRYPTO": AssetType.CRYPTO,
+    "ETF": AssetType.ETF,
+    "MUTUAL_FUND": AssetType.MUTUAL_FUND,
+    "MUTUALFUND": AssetType.MUTUAL_FUND,
+    "INDEX": AssetType.INDEX,
+}
+
+
+class TrackedAssetInputError(ValueError):
+    """Caller sent a symbol or asset type this API will not store."""
+
+
+def normalize_tracked_symbol(symbol: str) -> str:
+    text = " ".join(str(symbol or "").split()).upper()
+    if not text or not _SYMBOL_RE.fullmatch(text):
+        raise TrackedAssetInputError("Symbol is required and must be a ticker")
+    return text
+
+
+def parse_tracked_asset_type(raw: str) -> AssetType:
+    """Accept the stored enum names and a spaced mutual-fund label.
+
+    Unknown values are rejected. They used to be stored as stocks, so a
+    crypto ticker was later priced from the equity feed.
+    """
+    folded = " ".join(str(raw or "").split()).upper().replace(" ", "_").replace("-", "_")
+    if folded in _ASSET_TYPES:
+        return _ASSET_TYPES[folded]
+    compact = folded.replace("_", "")
+    if compact in _ASSET_TYPES:
+        return _ASSET_TYPES[compact]
+    raise TrackedAssetInputError(
+        "Unknown asset type. Use STOCK, CRYPTO, ETF, MUTUAL_FUND, or INDEX"
+    )
+
+
+def tracked_input_or_422(symbol: str, asset_type: str) -> tuple[str, AssetType]:
+    try:
+        return normalize_tracked_symbol(symbol), parse_tracked_asset_type(asset_type)
+    except TrackedAssetInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class TrackedAssetCreate(BaseModel):
@@ -69,11 +115,12 @@ async def track_asset(
     current_user: User = Depends(get_current_active_user)
 ):
     """Track a new asset."""
+    symbol, asset_type = tracked_input_or_422(asset_data.symbol, asset_data.asset_type)
     # Check if already tracked
     result = await db.execute(
         select(TrackedAsset).filter(
             TrackedAsset.user_id == current_user.id,
-            TrackedAsset.symbol == asset_data.symbol.upper()
+            TrackedAsset.symbol == symbol
         )
     )
     existing = result.scalar_one_or_none()
@@ -81,16 +128,10 @@ async def track_asset(
     if existing:
         raise HTTPException(status_code=400, detail="Asset already tracked")
     
-    # Parse asset type
-    try:
-        asset_type = AssetType[asset_data.asset_type.upper()]
-    except KeyError:
-        asset_type = AssetType.STOCK  # Default to stock
-    
     # Create tracked asset
     tracked = TrackedAsset(
         user_id=current_user.id,
-        symbol=asset_data.symbol.upper(),
+        symbol=symbol,
         name=asset_data.name,
         asset_type=asset_type,
         exchange=asset_data.exchange
@@ -143,13 +184,20 @@ async def sync_tracked_assets(
     Adds any assets that aren't already tracked.
     """
     added = []
-    
-    for asset_data in assets:
+    prepared = [
+        (
+            *tracked_input_or_422(asset_data.symbol, asset_data.asset_type),
+            asset_data,
+        )
+        for asset_data in assets
+    ]
+
+    for symbol, asset_type, asset_data in prepared:
         # Check if already tracked
         result = await db.execute(
             select(TrackedAsset).filter(
                 TrackedAsset.user_id == current_user.id,
-                TrackedAsset.symbol == asset_data.symbol.upper()
+                TrackedAsset.symbol == symbol
             )
         )
         existing = result.scalar_one_or_none()
@@ -157,16 +205,10 @@ async def sync_tracked_assets(
         if existing:
             continue
         
-        # Parse asset type
-        try:
-            asset_type = AssetType[asset_data.asset_type.upper()]
-        except KeyError:
-            asset_type = AssetType.STOCK
-        
         # Create tracked asset
         tracked = TrackedAsset(
             user_id=current_user.id,
-            symbol=asset_data.symbol.upper(),
+            symbol=symbol,
             name=asset_data.name,
             asset_type=asset_type,
             exchange=asset_data.exchange
