@@ -41,4 +41,4 @@ def test_asset_type_coercion_accepts_ui_labels():
     assert _coerce_asset_type("STOCK") is AssetType.STOCK
     assert _coerce_asset_type("mutual fund") is AssetType.MUTUAL_FUND
     assert _coerce_asset_type(None) is AssetType.STOCK
-    assert _coerce_asset_type("not-a-type") is AssetType.STOCK
+    assert _coerce_asset_type("not-a-type") is None

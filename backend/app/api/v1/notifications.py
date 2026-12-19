@@ -11,7 +11,8 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from app.core.deps import get_db, get_current_active_user
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, token_matches_password
+from app.db.base import AsyncSessionLocal
 from app.models.user import User
 from app.models.notification import NotificationLog, EventType, NotificationStatus
 from app.models.asset import Asset
@@ -162,6 +163,14 @@ async def notification_stream(
 
     user_id: str = payload.get("sub")
     if user_id is None:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(select(User).filter(User.id == user_id))
+        user = result.scalar_one_or_none()
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    if not token_matches_password(payload, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid token")
 
     async def event_generator():

@@ -2,12 +2,12 @@
 
 ## 🎨 Beautiful User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
+### Warm paper theme
+- **Warm paper field** with ink text and a dark nav/hero shell
+- **Sapphire accent** for primary actions
 - **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+- **Responsive Design**: Works on desktop, tablet, and mobile
+- **Charts**: Recharts area charts
 
 ### Dashboard
 - **Live Asset Tiles**: Real-time price updates with sparkline charts
@@ -70,7 +70,7 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid HTTP API (not SMTP)
 - HTML email templates
 - Rich formatting
 - Works out of the box
@@ -85,7 +85,7 @@
 - Set do-not-disturb hours
 - Automatic notification suppression
 - Per-alert override option
-- Timezone-aware
+- Stored per account; the worker currently compares quiet hours in UTC
 
 #### Repeat Behaviors
 - **One-time**: Alert once, then disable

@@ -7,7 +7,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.db.base import AsyncSessionLocal
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, token_matches_password
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"/api/v1/auth/login")
@@ -45,6 +45,9 @@ async def get_current_user(
     user = result.scalar_one_or_none()
 
     if user is None:
+        raise credentials_exception
+
+    if not token_matches_password(payload, user.hashed_password):
         raise credentials_exception
 
     return user

@@ -3,7 +3,7 @@ User schemas.
 """
 from typing import Optional
 from datetime import time
-from pydantic import BaseModel, EmailStr, UUID4, ConfigDict
+from pydantic import BaseModel, EmailStr, UUID4, ConfigDict, Field
 from app.models.user import ContactMethod, SubscriptionTier
 
 
@@ -16,7 +16,7 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     """Schema for creating a user."""
-    password: str
+    password: str = Field(min_length=8)
 
 
 class UserUpdate(BaseModel):
@@ -53,7 +53,7 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ForgotPasswordResponse(BaseModel):
-    """Forgot-password response (reset_link only when dev + SMTP not configured)."""
+    """Forgot-password response (reset_link only when development and SendGrid is unset)."""
     detail: str
     reset_link: Optional[str] = None
 
