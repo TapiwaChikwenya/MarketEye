@@ -25,7 +25,7 @@ _IMPLEMENTED_CONDITIONS = {
 }
 
 
-def _coerce_asset_type(raw: str | None) -> AssetType:
+def _coerce_asset_type(raw: str | None) -> AssetType | None:
     if not raw:
         return AssetType.STOCK
     key = raw.strip().upper().replace("-", "_").replace(" ", "_")
@@ -34,7 +34,7 @@ def _coerce_asset_type(raw: str | None) -> AssetType:
     for member in AssetType:
         if str(member.value).upper() == key:
             return member
-    return AssetType.STOCK
+    return None
 
 
 async def _resolve_asset_id(db: AsyncSession, alert_data: AlertRuleCreate):
@@ -55,10 +55,17 @@ async def _resolve_asset_id(db: AsyncSession, alert_data: AlertRuleCreate):
     if existing is not None:
         return existing.id
 
+    asset_type = _coerce_asset_type(alert_data.asset_type)
+    if asset_type is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown asset type. Use STOCK, ETF, CRYPTO, MUTUAL_FUND, or INDEX.",
+        )
+
     asset = Asset(
         symbol=symbol,
         name=(alert_data.asset_name or symbol).strip() or symbol,
-        asset_type=_coerce_asset_type(alert_data.asset_type),
+        asset_type=asset_type,
     )
     db.add(asset)
     try:

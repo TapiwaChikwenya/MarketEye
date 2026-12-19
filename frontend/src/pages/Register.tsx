@@ -23,6 +23,11 @@ export function Register() {
     e.preventDefault();
     setError('');
 
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match');
       return;

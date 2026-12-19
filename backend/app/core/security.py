@@ -1,6 +1,7 @@
 """
 Security utilities for password hashing and JWT tokens.
 """
+import hashlib
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
@@ -24,7 +25,20 @@ def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def password_fingerprint(hashed_password: str) -> str:
+    """Short digest of the stored password hash.
+
+    Access tokens carry this value so a password reset invalidates sessions
+    issued against the previous hash. The raw hash is never put in the JWT.
+    """
+    return hashlib.sha256(hashed_password.encode("utf-8")).hexdigest()[:16]
+
+
+def create_access_token(
+    data: dict,
+    expires_delta: Optional[timedelta] = None,
+    password_hash: Optional[str] = None,
+) -> str:
     """Create a JWT access token."""
     to_encode = data.copy()
     if expires_delta:
@@ -34,10 +48,24 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
             minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
         )
     to_encode.update({"exp": expire, "typ": ACCESS_TOKEN_TYPE})
+    if password_hash:
+        to_encode["pwd"] = password_fingerprint(password_hash)
     encoded_jwt = jwt.encode(
         to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
     )
     return encoded_jwt
+
+
+def token_matches_password(payload: dict, hashed_password: str) -> bool:
+    """Return True when the token was issued for this password hash.
+
+    Tokens minted before the fingerprint claim are rejected so a stolen
+    session cannot survive a password reset.
+    """
+    claimed = payload.get("pwd")
+    if not claimed or not hashed_password:
+        return False
+    return claimed == password_fingerprint(hashed_password)
 
 
 def decode_access_token(token: str) -> Optional[dict]:
