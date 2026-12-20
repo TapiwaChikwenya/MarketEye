@@ -101,13 +101,14 @@ When you run `docker-compose up`, these services start:
 
 ### Enable Email Notifications
 
-Email works out of the box with SMTP. For Gmail:
+Email uses the SendGrid HTTP API.
 
-1. Create App Password: https://myaccount.google.com/apppasswords
+1. Create a restricted key at https://app.sendgrid.com/settings/api_keys with Mail Send access.
 2. Edit `backend/.env`:
    ```env
-   SMTP_USER=your-email@gmail.com
-   SMTP_PASSWORD=your-app-password
+   SENDGRID_API_KEY=SG.your-sendgrid-api-key-here
+   SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+   SENDGRID_FROM_NAME=MarketEye
    ```
 3. Restart backend: `docker-compose restart backend celery_worker`
 

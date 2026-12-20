@@ -1,6 +1,7 @@
 """
 Portfolio endpoints.
 """
+from decimal import Decimal
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,20 +68,38 @@ async def add_holding(
         db.add(portfolio)
         await db.flush()
 
-    # Calculate total cost basis
-    total_cost_basis = float(holding_data.quantity * holding_data.average_cost_basis)
-
-    # Create holding
-    holding = PortfolioHolding(
-        portfolio_id=portfolio.id,
-        asset_id=holding_data.asset_id,
-        quantity=holding_data.quantity,
-        average_cost_basis=holding_data.average_cost_basis,
-        total_cost_basis=total_cost_basis,
-        purchase_date=holding_data.purchase_date,
+    quantity = Decimal(holding_data.quantity)
+    average_cost = Decimal(holding_data.average_cost_basis)
+    result = await db.execute(
+        select(PortfolioHolding).filter(
+            PortfolioHolding.portfolio_id == portfolio.id,
+            PortfolioHolding.asset_id == holding_data.asset_id,
+        )
     )
+    holding = result.scalar_one_or_none()
+    if holding is None:
+        holding = PortfolioHolding(
+            portfolio_id=portfolio.id,
+            asset_id=holding_data.asset_id,
+            quantity=quantity,
+            average_cost_basis=average_cost,
+            total_cost_basis=quantity * average_cost,
+            purchase_date=holding_data.purchase_date,
+        )
+        db.add(holding)
+    else:
+        existing_qty = Decimal(holding.quantity)
+        existing_cost = Decimal(holding.average_cost_basis)
+        new_qty = existing_qty + quantity
+        new_avg = ((existing_qty * existing_cost) + (quantity * average_cost)) / new_qty
+        holding.quantity = new_qty
+        holding.average_cost_basis = new_avg
+        holding.total_cost_basis = new_qty * new_avg
+        if holding_data.purchase_date and (
+            holding.purchase_date is None or holding_data.purchase_date < holding.purchase_date
+        ):
+            holding.purchase_date = holding_data.purchase_date
 
-    db.add(holding)
     await db.commit()
     await db.refresh(holding)
 

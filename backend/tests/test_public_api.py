@@ -21,6 +21,20 @@ def test_public_search_rejects_empty_query_string():
         assert r.status_code == 422
 
 
+def test_trending_keeps_the_last_good_cache_when_providers_return_nothing(monkeypatch):
+    import asyncio
+
+    public._trending_cache = {"stocks": [{"symbol": "AAPL"}], "crypto": [], "funds": []}
+    public._trending_cache_ts = 0.0
+
+    async def empty():
+        return {"stocks": [], "crypto": [], "funds": []}
+
+    monkeypatch.setattr(public, "_fetch_trending_data", empty)
+    result = asyncio.run(public.get_trending_assets())
+    assert result["stocks"][0]["symbol"] == "AAPL"
+
+
 def test_public_market_stats_ok():
     with TestClient(_minimal) as client:
         r = client.get("/api/v1/public/market-stats")

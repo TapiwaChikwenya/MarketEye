@@ -4,7 +4,9 @@ from datetime import time
 from app.api.v1.alerts import _coerce_asset_type, _IMPLEMENTED_CONDITIONS
 from app.models.alert import ConditionType
 from app.models.asset import AssetType
-from app.workers.alerts import in_quiet_hours
+from types import SimpleNamespace
+
+from app.workers.alerts import in_quiet_hours, user_can_receive_alerts
 
 
 def test_overnight_quiet_hours_cover_both_sides_of_midnight():
@@ -35,6 +37,12 @@ def test_only_price_conditions_are_accepted():
     assert ConditionType.PERCENT_CHANGE_DOWN in _IMPLEMENTED_CONDITIONS
     assert ConditionType.VOLUME_ABOVE not in _IMPLEMENTED_CONDITIONS
     assert ConditionType.PORTFOLIO_VALUE_UP not in _IMPLEMENTED_CONDITIONS
+
+
+def test_inactive_users_do_not_receive_alert_deliveries():
+    assert user_can_receive_alerts(SimpleNamespace(is_active=True)) is True
+    assert user_can_receive_alerts(SimpleNamespace(is_active=False)) is False
+    assert user_can_receive_alerts(None) is False
 
 
 def test_asset_type_coercion_accepts_ui_labels():

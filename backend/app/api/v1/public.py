@@ -104,9 +104,16 @@ async def get_trending_assets() -> Dict[str, Any]:
 
     _trending_cache_misses += 1
     result = await _fetch_trending_data()
-    if result.get("stocks") or result.get("crypto"):
+    has_rows = bool(result.get("stocks") or result.get("crypto") or result.get("funds"))
+    if has_rows:
         _trending_cache = result
         _trending_cache_ts = time.time()
+        return result
+    if _trending_cache:
+        # Keep the last good landing payload when every provider is empty.
+        return _trending_cache
+    _trending_cache = result
+    _trending_cache_ts = time.time()
     return result
 
 
