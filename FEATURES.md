@@ -2,19 +2,19 @@
 
 ## 🎨 Beautiful User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+### Warm paper theme
+- **Paper field**: warm off-white background with ink text
+- **Sapphire primary**: used for actions and links
+- **Dark navigation**: the top bar stays dark against the paper field
+- **Smooth Animations**: Framer Motion animations for interactions
+- **Responsive Design**: desktop, tablet, and mobile
 
 ### Dashboard
 - **Live Asset Tiles**: Real-time price updates with sparkline charts
 - **Portfolio Summary**: Total value, daily P&L, top gainers/losers
 - **Alert Status**: Active alerts and recent triggers
 - **Quick Actions**: Search, add assets, create alerts
-- **Cyber Grid Background**: Animated background with subtle grid pattern
+- **Tracked tab**: symbols the signed-in user follows, with live quotes
 
 ## 📊 Market Data
 
@@ -70,14 +70,14 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid HTTP API
 - HTML email templates
 - Rich formatting
-- Works out of the box
+- Password-reset mail uses the same SendGrid path
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### In-app alert stream
+- Server-Sent Events at `/api/v1/notifications/stream`
+- Dashboard toast and sound when a rule fires
 
 ### Advanced Alert Features
 

@@ -5,6 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
+from sqlalchemy.exc import IntegrityError
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
 from app.models.asset import Asset, AssetType
@@ -37,29 +38,46 @@ async def search_assets(
 
     query = query.limit(limit)
     result = await db.execute(query)
-    assets = result.scalars().all()
+    assets = list(result.scalars().all())
 
-    # If not found in DB, search external APIs
-    if not assets:
-        external_results = await market_data_service.search_assets(q, asset_type)
-
-        # Create assets in database for found results
-        for result_data in external_results[:limit]:
-            asset = Asset(
-                symbol=result_data['symbol'],
-                name=result_data['name'],
-                asset_type=AssetType[result_data['asset_type']],
-                exchange=result_data.get('exchange'),
+    # A partial catalog hit must not hide symbols the providers still know.
+    if len(assets) < limit:
+        external_results = await market_data_service.search_assets(q, asset_type) or []
+        known = {asset.symbol for asset in assets}
+        created = False
+        for result_data in external_results:
+            symbol = result_data.get("symbol")
+            if not symbol or symbol in known:
+                continue
+            db.add(
+                Asset(
+                    symbol=symbol,
+                    name=result_data["name"],
+                    asset_type=AssetType[result_data["asset_type"]],
+                    exchange=result_data.get("exchange"),
+                )
             )
-            db.add(asset)
-
-        await db.commit()
-
-        # Re-query to get the created assets
-        result = await db.execute(
-            select(Asset).where(Asset.symbol.in_([r['symbol'] for r in external_results]))
+            known.add(symbol)
+            created = True
+            if len(known) >= limit:
+                break
+        if created:
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                result = await db.execute(query)
+                assets = list(result.scalars().all())
+        symbols = [asset.symbol for asset in assets]
+        symbols.extend(
+            result_data["symbol"]
+            for result_data in external_results
+            if result_data.get("symbol") and result_data["symbol"] not in symbols
         )
-        assets = result.scalars().all()
+        if symbols:
+            refreshed = await db.execute(select(Asset).where(Asset.symbol.in_(symbols[:limit])))
+            by_symbol = {asset.symbol: asset for asset in refreshed.scalars().all()}
+            assets = [by_symbol[symbol] for symbol in symbols[:limit] if symbol in by_symbol]
 
     return assets
 

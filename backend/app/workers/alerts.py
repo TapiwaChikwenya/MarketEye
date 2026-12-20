@@ -20,6 +20,11 @@ from app.services.notifications import notification_service
 logger = logging.getLogger(__name__)
 
 
+def user_can_receive_alerts(user) -> bool:
+    """Inactive accounts keep their rules, but they must not get deliveries."""
+    return bool(user) and bool(getattr(user, "is_active", False))
+
+
 def in_quiet_hours(start, end, current) -> bool:
     """Whether ``current`` falls inside a quiet window.
 
@@ -249,6 +254,10 @@ async def _trigger_alert(alert: AlertRule, session):
     asset = result_obj.scalar_one_or_none()
 
     if not user or not asset:
+        return
+
+    if not user_can_receive_alerts(user):
+        logger.info("Skipping alert %s: user %s is inactive", alert.id, user.id)
         return
 
     if await _user_over_daily_notification_limit(user.id, session):
