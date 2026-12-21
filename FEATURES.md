@@ -2,19 +2,18 @@
 
 ## 🎨 Beautiful User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+### Warm paper dashboard
+- **Paper field**: Warm background with ink text on the signed-in dashboard
+- **Dark landing**: The public landing page keeps a dark hero and nav
+- **Smooth Animations**: Framer Motion animations for interactions
+- **Responsive Design**: Desktop, tablet, and mobile layouts
 
 ### Dashboard
 - **Live Asset Tiles**: Real-time price updates with sparkline charts
 - **Portfolio Summary**: Total value, daily P&L, top gainers/losers
 - **Alert Status**: Active alerts and recent triggers
 - **Quick Actions**: Search, add assets, create alerts
-- **Cyber Grid Background**: Animated background with subtle grid pattern
+- **Grid background**: CSS class `cyber-grid-bg` remains; the palette is warm paper, not neon
 
 ## 📊 Market Data
 
@@ -47,13 +46,7 @@
 #### Performance Alerts
 - **Percent Change Up**: Alert on X% increase in 24h
 - **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
-
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+- **Volume / market-cap / portfolio-value**: rejected at create. The worker evaluates price and 24h percent only.
 
 ### Notification Channels
 
@@ -70,14 +63,14 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid HTTP API
 - HTML email templates
 - Rich formatting
 - Works out of the box
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### Browser notifications
+- In-tab `Notification` plus the SSE alert stream
+- Native mobile push is not shipped
 
 ### Advanced Alert Features
 
@@ -85,7 +78,7 @@
 - Set do-not-disturb hours
 - Automatic notification suppression
 - Per-alert override option
-- Timezone-aware
+- Stored per user; evaluation currently uses UTC
 
 #### Repeat Behaviors
 - **One-time**: Alert once, then disable

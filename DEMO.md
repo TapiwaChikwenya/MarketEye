@@ -22,7 +22,7 @@ That's it! No API keys, no Twilio, no configuration files needed.
 
 ### 1. Stunning Landing Page (http://localhost:5173)
 
-When you first open the app, you'll see a **cyberpunk-themed landing page** with:
+When you first open the app, you'll see a **dark landing page** with:
 
 ✨ **Live Market Data** - Real stocks and crypto prices updating every minute
 - Top 3 stocks (AAPL, GOOGL, MSFT, TSLA, NVDA, META)
@@ -126,7 +126,7 @@ The dashboard shows sample assets to demonstrate the UI:
 ### Scenario 1: First-Time Visitor
 
 1. **Landing Page** (0:00)
-   - Visitor sees stunning cyberpunk UI
+   - Visitor sees the dark landing page
    - Live market data catches attention
    - Statistics show social proof
    - Features are clearly displayed
@@ -293,14 +293,12 @@ TWILIO_PHONE_NUMBER=+1234567890
 docker-compose restart backend celery_worker
 ```
 
-### 2. Email (Gmail)
+### 2. Email (SendGrid)
 
 ```bash
-# Create app password: https://myaccount.google.com/apppasswords
-
 # Edit backend/.env
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-password
+SENDGRID_API_KEY=SG.your-sendgrid-api-key-here
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
 
 # Restart
 docker-compose restart backend celery_worker

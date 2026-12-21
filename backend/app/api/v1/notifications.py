@@ -20,6 +20,15 @@ from app.services.sse import subscribe_alerts, publish_alert
 router = APIRouter()
 
 
+def stream_user_denial(user: User | None) -> tuple[int, str] | None:
+    """Reject a stream when the token user is missing or deactivated."""
+    if user is None:
+        return 401, "Invalid token"
+    if not user.is_active:
+        return 403, "Inactive user"
+    return None
+
+
 class NotificationResponse(BaseModel):
     """Notification response schema."""
     id: str
@@ -163,6 +172,15 @@ async def notification_stream(
     user_id: str = payload.get("sub")
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid token")
+
+    from app.db.base import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(select(User).filter(User.id == user_id))
+        user = result.scalar_one_or_none()
+    denial = stream_user_denial(user)
+    if denial is not None:
+        raise HTTPException(status_code=denial[0], detail=denial[1])
 
     async def event_generator():
         async for chunk in subscribe_alerts(user_id):

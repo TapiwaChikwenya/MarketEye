@@ -4,7 +4,7 @@
 
 **MarketEye** is a complete 24/7 investment monitoring platform with:
 
-✨ **Beautiful Futuristic UI** - Cyberpunk-inspired dark theme with neon accents
+✨ **Warm paper dashboard** with a dark landing hero
 📊 **Real-time Market Data** - Stocks, crypto, ETFs using free APIs
 🔔 **Smart Alerts** - SMS, voice calls, and email notifications
 💼 **Portfolio Tracking** - Virtual portfolio with P&L calculations
@@ -101,13 +101,13 @@ When you run `docker-compose up`, these services start:
 
 ### Enable Email Notifications
 
-Email works out of the box with SMTP. For Gmail:
+Email uses SendGrid. Without a real `SG.` key the API logs a demo placeholder.
 
-1. Create App Password: https://myaccount.google.com/apppasswords
+1. Create a SendGrid API key with Mail Send access
 2. Edit `backend/.env`:
    ```env
-   SMTP_USER=your-email@gmail.com
-   SMTP_PASSWORD=your-app-password
+   SENDGRID_API_KEY=SG.your-sendgrid-api-key-here
+   SENDGRID_FROM_EMAIL=noreply@yourdomain.com
    ```
 3. Restart backend: `docker-compose restart backend celery_worker`
 
@@ -280,7 +280,7 @@ npm run build
 
 **Notifications:**
 - Twilio (SMS/Voice - free trial)
-- SMTP (Email - free with Gmail)
+- SendGrid (Email)
 
 ## Next Steps
 
@@ -315,7 +315,7 @@ For production deployment, see **SETUP_GUIDE.md** for:
 │   (Vite)        │
 └────────┬────────┘
          │
-         ↓ HTTP/WebSocket
+         ↓ HTTP / SSE
 ┌─────────────────┐
 │   Backend API   │ ← FastAPI (Port 8000)
 │   (FastAPI)     │
@@ -334,7 +334,7 @@ For production deployment, see **SETUP_GUIDE.md** for:
               │ - yfinance       │
               │ - CoinGecko      │
               │ - Twilio         │
-              │ - SMTP           │
+              │ - SendGrid       │
               └──────────────────┘
 ```
 

@@ -33,6 +33,7 @@ from app.services.market_data import (
     set_cached,
     _cache_key,
     market_data_service,
+    complete_history_ohlc,
 )
 
 
@@ -614,3 +615,12 @@ async def test_get_historical_data_intraday_bypasses_db(monkeypatch):
 
     assert db_called["count"] == 0, "Intraday should not query price_history"
     assert result is not None
+
+
+def test_complete_history_ohlc_skips_missing_or_non_finite_prices():
+    assert complete_history_ohlc({"open": 1, "high": 2, "low": 0.5, "close": 1.5}) is not None
+    assert complete_history_ohlc({"open": 1, "high": 2, "low": 0.5}) is None
+    assert complete_history_ohlc({"open": "nan", "high": 2, "low": 1, "close": 1}) is None
+    row = complete_history_ohlc({"open": 1, "high": 2, "low": 1, "close": 1.2, "volume": "bad"})
+    assert row is not None
+    assert row[4] == 0
