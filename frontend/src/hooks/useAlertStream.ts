@@ -29,16 +29,16 @@ export function useAlertStream({ onAlert }: UseAlertStreamOptions) {
   const retryDelay = useRef(1000);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
     let es: EventSource | null = null;
     let closed = false;
+    let retryTimer: number | undefined;
 
     function connect() {
       if (closed) return;
+      const token = localStorage.getItem('token');
+      if (!token) return;
 
-      const url = `${API_URL}/api/v1/notifications/stream?token=${encodeURIComponent(token!)}`;
+      const url = `${API_URL}/api/v1/notifications/stream?token=${encodeURIComponent(token)}`;
       es = new EventSource(url);
 
       es.onopen = () => {
@@ -59,15 +59,24 @@ export function useAlertStream({ onAlert }: UseAlertStreamOptions) {
         if (!closed) {
           const delay = retryDelay.current;
           retryDelay.current = Math.min(delay * 2, 30000);
-          setTimeout(connect, delay);
+          retryTimer = window.setTimeout(connect, delay);
         }
       };
     }
 
+    function reconnect() {
+      es?.close();
+      retryDelay.current = 1000;
+      connect();
+    }
+
     connect();
+    window.addEventListener('storage', reconnect);
 
     return () => {
       closed = true;
+      window.removeEventListener('storage', reconnect);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       es?.close();
     };
   }, []);

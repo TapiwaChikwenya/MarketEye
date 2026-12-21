@@ -24,9 +24,39 @@ from typing import Any, Dict, List, Optional
 import requests
 import yfinance as yf
 
+from decimal import Decimal, InvalidOperation
+
 from app.models.asset import AssetType
 
 logger = logging.getLogger(__name__)
+
+
+def _finite_decimal(value: Any) -> Decimal | None:
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not parsed.is_finite():
+        return None
+    return parsed
+
+
+def complete_history_ohlc(point: Dict[str, Any]) -> tuple[Decimal, Decimal, Decimal, Decimal, Decimal] | None:
+    """Return OHLC+volume when every price field is a finite number.
+
+    Missing or non-finite open/high/low/close used to be stored as zero, which
+    later looked like a real crash to the chart and to percent alerts.
+    """
+    open_ = _finite_decimal(point.get("open"))
+    high = _finite_decimal(point.get("high"))
+    low = _finite_decimal(point.get("low"))
+    close = _finite_decimal(point.get("close"))
+    if None in (open_, high, low, close):
+        return None
+    volume = _finite_decimal(point.get("volume", 0))
+    if volume is None:
+        volume = Decimal("0")
+    return open_, high, low, close, volume
 
 # ---------------------------------------------------------------------------
 # Lazy settings accessor (avoids import-time pydantic validation in tests)
@@ -1182,7 +1212,6 @@ async def _store_history_points(
 ) -> None:
     """Background task: store API-fetched daily points into price_history."""
     try:
-        from decimal import Decimal, InvalidOperation
         from sqlalchemy.dialects.postgresql import insert as pg_insert
         from app.db.base import AsyncSessionLocal
         from app.models.price_history import PriceHistory
@@ -1203,21 +1232,20 @@ async def _store_history_points(
                 continue
             seen.add(d)
 
-            def _dec(v):
-                try:
-                    return Decimal(str(v))
-                except (InvalidOperation, TypeError, ValueError):
-                    return Decimal("0")
+            ohlc = complete_history_ohlc(pt)
+            if ohlc is None:
+                continue
+            open_, high, low, close, volume = ohlc
 
             rows.append({
                 "symbol": symbol.upper(),
                 "asset_type": asset_type.value,
                 "date": d,
-                "open": _dec(pt["open"]),
-                "high": _dec(pt["high"]),
-                "low": _dec(pt["low"]),
-                "close": _dec(pt["close"]),
-                "volume": _dec(pt.get("volume", 0)),
+                "open": open_,
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": volume,
             })
 
         if not rows:

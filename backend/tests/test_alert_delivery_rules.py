@@ -42,3 +42,13 @@ def test_asset_type_coercion_accepts_ui_labels():
     assert _coerce_asset_type("mutual fund") is AssetType.MUTUAL_FUND
     assert _coerce_asset_type(None) is AssetType.STOCK
     assert _coerce_asset_type("not-a-type") is AssetType.STOCK
+
+
+def test_alert_stream_rejects_missing_and_inactive_users():
+    from types import SimpleNamespace
+
+    from app.api.v1.notifications import stream_user_denial
+
+    assert stream_user_denial(None) == (401, "Invalid token")
+    assert stream_user_denial(SimpleNamespace(is_active=False)) == (403, "Inactive user")
+    assert stream_user_denial(SimpleNamespace(is_active=True)) is None
