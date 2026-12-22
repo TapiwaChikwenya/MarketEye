@@ -15,6 +15,21 @@ from datetime import datetime
 router = APIRouter()
 
 
+def provider_asset_type(raw: object) -> AssetType | None:
+    """Map a provider type string to AssetType. Unknown values are skipped."""
+    if raw is None:
+        return None
+    key = str(raw).strip().upper().replace("-", "_").replace(" ", "_")
+    if not key:
+        return None
+    if key in AssetType.__members__:
+        return AssetType[key]
+    for member in AssetType:
+        if str(member.value).upper() == key:
+            return member
+    return None
+
+
 @router.get("/search", response_model=List[AssetResponse])
 async def search_assets(
     q: str = Query(..., min_length=1, description="Search query"),
@@ -44,22 +59,32 @@ async def search_assets(
         external_results = await market_data_service.search_assets(q, asset_type)
 
         # Create assets in database for found results
+        created_symbols: list[str] = []
         for result_data in external_results[:limit]:
+            mapped_type = provider_asset_type(result_data.get("asset_type"))
+            symbol = str(result_data.get("symbol") or "").strip()
+            name = str(result_data.get("name") or symbol).strip()
+            if mapped_type is None or not symbol:
+                continue
             asset = Asset(
-                symbol=result_data['symbol'],
-                name=result_data['name'],
-                asset_type=AssetType[result_data['asset_type']],
-                exchange=result_data.get('exchange'),
+                symbol=symbol,
+                name=name or symbol,
+                asset_type=mapped_type,
+                exchange=result_data.get("exchange"),
             )
             db.add(asset)
+            created_symbols.append(symbol)
 
         await db.commit()
 
         # Re-query to get the created assets
-        result = await db.execute(
-            select(Asset).where(Asset.symbol.in_([r['symbol'] for r in external_results]))
-        )
-        assets = result.scalars().all()
+        if created_symbols:
+            result = await db.execute(
+                select(Asset).where(Asset.symbol.in_(created_symbols))
+            )
+            assets = result.scalars().all()
+        else:
+            assets = []
 
     return assets
 

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
+from app.models.asset import Asset
 from app.models.portfolio import Portfolio, PortfolioHolding
 from app.schemas.portfolio import (
     PortfolioCreate,
@@ -56,6 +57,10 @@ async def add_holding(
     current_user: User = Depends(get_current_active_user)
 ):
     """Add a holding to the portfolio."""
+    result = await db.execute(select(Asset).filter(Asset.id == holding_data.asset_id))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
     # Get or create portfolio
     result = await db.execute(
         select(Portfolio).filter(Portfolio.user_id == current_user.id)

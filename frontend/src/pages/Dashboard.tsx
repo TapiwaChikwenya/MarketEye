@@ -208,6 +208,8 @@ export function Dashboard() {
         preferred_contact_method: userData.preferred_contact_method,
         time_zone: userData.time_zone,
         quiet_hours_enabled: userData.quiet_hours_enabled,
+        quiet_hours_start: (userData.quiet_hours_start || '').slice(0, 5),
+        quiet_hours_end: (userData.quiet_hours_end || '').slice(0, 5),
       });
     } catch (error) {
       console.error('Error fetching user data:', error);
@@ -261,7 +263,12 @@ export function Dashboard() {
 
   const handleSaveSettings = async () => {
     try {
-      const updatedUser = await userService.updateUser(settingsForm);
+      const payload = { ...settingsForm };
+      if (payload.quiet_hours_enabled) {
+        payload.quiet_hours_start = payload.quiet_hours_start || '22:00';
+        payload.quiet_hours_end = payload.quiet_hours_end || '08:00';
+      }
+      const updatedUser = await userService.updateUser(payload);
       setUser(updatedUser);
       toast.success('Settings saved successfully');
       setShowSettings(false);
@@ -271,13 +278,14 @@ export function Dashboard() {
   };
 
   const handleCreateWatchlist = async () => {
-    if (!newWatchlistName.trim()) return;
+    const name = newWatchlistName.trim();
+    if (!name) return;
     
     try {
-      const newWatchlist = await watchlistsService.createWatchlist({ name: newWatchlistName });
+      const newWatchlist = await watchlistsService.createWatchlist({ name });
       setWatchlists([...watchlists, newWatchlist]);
       setNewWatchlistName('');
-      toast.success(`Watchlist "${newWatchlistName}" created`);
+      toast.success(`Watchlist "${name}" created`);
     } catch (error) {
       toast.error('Failed to create watchlist');
     }
@@ -772,7 +780,7 @@ export function Dashboard() {
                     <PriceChart
                       symbol={selectedChartAsset.symbol}
                       name={selectedChartAsset.name}
-                      assetType={selectedChartAsset.asset_type as 'STOCK' | 'CRYPTO'}
+                      assetType={selectedChartAsset.asset_type}
                       currentPrice={selectedChartAsset.current_price}
                       changePercent={selectedChartAsset.change_percent_24h}
                     />
