@@ -1,6 +1,7 @@
 """
 FastAPI dependencies.
 """
+import uuid
 from typing import Generator
 from fastapi import Depends, HTTPException, status as http_status
 from fastapi.security import OAuth2PasswordBearer
@@ -40,8 +41,12 @@ async def get_current_user(
     user_id: str = payload.get("sub")
     if user_id is None:
         raise credentials_exception
+    try:
+        user_uuid = uuid.UUID(str(user_id))
+    except (ValueError, TypeError, AttributeError):
+        raise credentials_exception
 
-    result = await db.execute(select(User).filter(User.id == user_id))
+    result = await db.execute(select(User).filter(User.id == user_uuid))
     user = result.scalar_one_or_none()
 
     if user is None:

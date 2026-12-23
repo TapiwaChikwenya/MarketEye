@@ -3,7 +3,7 @@ User schemas.
 """
 from typing import Optional
 from datetime import time
-from pydantic import BaseModel, EmailStr, UUID4, ConfigDict
+from pydantic import BaseModel, EmailStr, UUID4, ConfigDict, Field
 from app.models.user import ContactMethod, SubscriptionTier
 
 
@@ -16,7 +16,7 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     """Schema for creating a user."""
-    password: str
+    password: str = Field(min_length=8, max_length=128)
 
 
 class UserUpdate(BaseModel):
@@ -61,7 +61,7 @@ class ForgotPasswordResponse(BaseModel):
 class ResetPasswordRequest(BaseModel):
     """Reset password with token from email."""
     token: str
-    new_password: str
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class Token(BaseModel):

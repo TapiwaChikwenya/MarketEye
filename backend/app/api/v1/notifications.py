@@ -6,7 +6,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from pydantic import BaseModel
 from datetime import datetime
 
@@ -94,15 +94,21 @@ async def get_notification_summary(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get notification summary for current user."""
-    result = await db.execute(
-        select(NotificationLog)
-        .filter(NotificationLog.user_id == current_user.id)
+    counts = await db.execute(
+        select(
+            func.count(NotificationLog.id),
+            func.count(NotificationLog.id).filter(
+                NotificationLog.status == NotificationStatus.SENT
+            ),
+            func.count(NotificationLog.id).filter(
+                NotificationLog.status == NotificationStatus.FAILED
+            ),
+        ).where(NotificationLog.user_id == current_user.id)
     )
-    all_notifications = result.scalars().all()
-    
-    total = len(all_notifications)
-    sent = sum(1 for n in all_notifications if n.status == NotificationStatus.SENT)
-    failed = sum(1 for n in all_notifications if n.status == NotificationStatus.FAILED)
+    total, sent, failed = counts.one()
+    total = int(total or 0)
+    sent = int(sent or 0)
+    failed = int(failed or 0)
     
     # Get recent 10
     recent_result = await db.execute(
