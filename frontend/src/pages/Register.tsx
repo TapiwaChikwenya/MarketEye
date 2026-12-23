@@ -131,6 +131,7 @@ export function Register() {
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     required
+                    minLength={8}
                   />
                 </div>
 
@@ -145,6 +146,7 @@ export function Register() {
                     value={formData.confirmPassword}
                     onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                     required
+                    minLength={8}
                   />
                 </div>
 
