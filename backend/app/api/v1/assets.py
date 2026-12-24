@@ -15,6 +15,11 @@ from datetime import datetime
 router = APIRouter()
 
 
+def escape_like(value: str) -> str:
+    """Escape SQL LIKE wildcards so user search text is matched literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("/search", response_model=List[AssetResponse])
 async def search_assets(
     q: str = Query(..., min_length=1, description="Search query"),
@@ -24,11 +29,13 @@ async def search_assets(
     current_user: User = Depends(get_current_active_user)
 ):
     """Search for assets."""
-    # Search in database first
+    # Search in database first. Escape LIKE wildcards so a query of "%"
+    # cannot match the whole catalog and skip the provider search.
+    escaped = escape_like(q)
     query = select(Asset).where(
         or_(
-            Asset.symbol.ilike(f"%{q}%"),
-            Asset.name.ilike(f"%{q}%")
+            Asset.symbol.ilike(f"%{escaped}%", escape="\\"),
+            Asset.name.ilike(f"%{escaped}%", escape="\\"),
         )
     )
 

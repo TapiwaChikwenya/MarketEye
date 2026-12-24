@@ -22,7 +22,7 @@ import { api } from '@/lib/axios';
 import { authService } from '@/services/auth';
 import { userService, CONTACT_METHODS, TIME_ZONES, UpdateUserData } from '@/services/user';
 import { watchlistsService, WatchlistWithAssetsDetail } from '@/services/watchlists';
-import { alertsService, CONDITION_TYPE_LABELS, conditionLabel, SUPPORTED_CONDITION_TYPES, ConditionType, CreateAlertData, NotificationChannel, RepeatBehavior } from '@/services/alerts';
+import { alertsService, CONDITION_TYPE_LABELS, conditionLabel, formatAlertThreshold, SUPPORTED_CONDITION_TYPES, ConditionType, CreateAlertData, NotificationChannel, RepeatBehavior } from '@/services/alerts';
 import { trackedService, TrackedAsset, TrackAssetData } from '@/services/tracked';
 import { notificationsService } from '@/services/notifications';
 import { useNotifications, useNotificationState } from '@/hooks/useNotifications';
@@ -772,7 +772,7 @@ export function Dashboard() {
                     <PriceChart
                       symbol={selectedChartAsset.symbol}
                       name={selectedChartAsset.name}
-                      assetType={selectedChartAsset.asset_type as 'STOCK' | 'CRYPTO'}
+                      assetType={selectedChartAsset.asset_type}
                       currentPrice={selectedChartAsset.current_price}
                       changePercent={selectedChartAsset.change_percent_24h}
                     />
@@ -1426,7 +1426,7 @@ export function Dashboard() {
                       </span>
                     </div>
                     <div className="text-sm text-muted-foreground mt-1">
-                      {conditionLabel(alert.condition_type)} ${alert.threshold_value}
+                      {conditionLabel(alert.condition_type)} {formatAlertThreshold(alert.condition_type, alert.threshold_value)}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">
                       Notify via {alert.notification_channel} • Triggered {alert.trigger_count} times
