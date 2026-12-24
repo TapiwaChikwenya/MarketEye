@@ -27,6 +27,18 @@ export function conditionLabel(value: string | undefined): string {
   return CONDITION_TYPE_LABELS[key] || value;
 }
 
+export function formatAlertThreshold(
+  conditionType: string | undefined,
+  threshold: string | number | undefined,
+): string {
+  const raw = threshold == null ? '' : String(threshold);
+  const key = (conditionType || '').toUpperCase();
+  if (key === 'PERCENT_CHANGE_UP' || key === 'PERCENT_CHANGE_DOWN') {
+    return `${raw}%`;
+  }
+  return `$${raw}`;
+}
+
 export interface CreateAlertData {
   asset_id?: string;
   symbol?: string;

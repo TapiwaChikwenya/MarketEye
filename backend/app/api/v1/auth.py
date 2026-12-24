@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.deps import get_db
@@ -59,7 +59,10 @@ async def register(
 ):
     """Register a new user."""
     # Check if user already exists
-    result = await db.execute(select(User).filter(User.email == user_data.email))
+    normalized_email = str(user_data.email).strip().lower()
+    result = await db.execute(
+        select(User).filter(func.lower(User.email) == normalized_email)
+    )
     existing_user = result.scalar_one_or_none()
 
     if existing_user:
@@ -71,7 +74,7 @@ async def register(
     # Create new user
     hashed_password = get_password_hash(user_data.password)
     new_user = User(
-        email=user_data.email,
+        email=normalized_email,
         name=user_data.name,
         phone_number=user_data.phone_number,
         hashed_password=hashed_password,
@@ -91,7 +94,11 @@ async def login(
 ):
     """Login user and return access token."""
     # Find user by email
-    result = await db.execute(select(User).filter(User.email == form_data.username))
+    result = await db.execute(
+        select(User).filter(
+            func.lower(User.email) == str(form_data.username or "").strip().lower()
+        )
+    )
     user = result.scalar_one_or_none()
 
     if not user or not verify_password(form_data.password, user.hashed_password):
@@ -127,7 +134,11 @@ async def forgot_password(
     )
     reset_link: Optional[str] = None
 
-    result = await db.execute(select(User).filter(User.email == str(body.email)))
+    result = await db.execute(
+        select(User).filter(
+            func.lower(User.email) == str(body.email).strip().lower()
+        )
+    )
     user = result.scalar_one_or_none()
     if user and user.is_active:
         token = create_password_reset_token(str(user.id))
@@ -219,6 +230,11 @@ async def reset_password(
     result = await db.execute(select(User).filter(User.id == uuid.UUID(uid)))
     user = result.scalar_one_or_none()
     if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset link",
+        )
+    if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired reset link",

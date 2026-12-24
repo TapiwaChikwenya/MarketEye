@@ -1,20 +1,20 @@
 # MarketEye Features
 
-## 🎨 Beautiful User Interface
+## User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+### Warm paper theme
+- Light paper background with ink text
+- Dark navigation shell
+- Sapphire primary actions
+- Framer Motion transitions
+- Responsive dashboard layout
 
 ### Dashboard
 - **Live Asset Tiles**: Real-time price updates with sparkline charts
 - **Portfolio Summary**: Total value, daily P&L, top gainers/losers
 - **Alert Status**: Active alerts and recent triggers
 - **Quick Actions**: Search, add assets, create alerts
-- **Cyber Grid Background**: Animated background with subtle grid pattern
+- **Tracked tiles and Recharts history** for the selected symbol
 
 ## 📊 Market Data
 
@@ -45,15 +45,12 @@
 - **Price Below**: Alert when asset price drops below threshold
 
 #### Performance Alerts
-- **Percent Change Up**: Alert on X% increase in 24h
-- **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
+- **Percent Change Up**: Alert on X% increase
+- **Percent Change Down**: Alert on X% decrease
 
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+Volume, market-cap, and portfolio-level condition types exist in the schema
+and dashboard labels, but the alert worker on this branch evaluates only
+price-above, price-below, percent-up, and percent-down.
 
 ### Notification Channels
 
@@ -70,22 +67,19 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
-- HTML email templates
-- Rich formatting
-- Works out of the box
+- SendGrid HTML templates
+- Demo-mode logging when `SENDGRID_API_KEY` is unset
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### In-app notifications
+- Server-sent events for signed-in users
+- Browser notification permission when the user grants it
 
 ### Advanced Alert Features
 
 #### Quiet Hours
 - Set do-not-disturb hours
-- Automatic notification suppression
+- Worker currently compares those hours in UTC
 - Per-alert override option
-- Timezone-aware
 
 #### Repeat Behaviors
 - **One-time**: Alert once, then disable
@@ -144,17 +138,15 @@
 
 ### Authentication
 - JWT token-based authentication
-- Secure password hashing (bcrypt)
-- Email verification
-- Phone number verification (for SMS/calls)
-- Session management
+- Password hashing
+- Case-insensitive email login
+- Inactive accounts cannot keep using a stored token
+- `email_verified` / `phone_verified` columns exist; this branch does not run a verification flow
 
 ### Data Protection
-- All passwords hashed
-- Sensitive data encrypted at rest
-- HTTPS support (production)
-- CORS protection
-- Rate limiting
+- Passwords hashed
+- CORS allow-list
+- HTTPS depends on the reverse proxy in production
 
 ### Privacy
 - No trading execution (view only)
@@ -201,13 +193,7 @@
 ### Authentication
 - OAuth2 password flow
 - Bearer token authentication
-- Token refresh
-- Secure endpoints
-
-### Rate Limiting
-- Per-user rate limits
-- API key support (future)
-- Abuse prevention
+- Access tokens expire; there is no refresh-token endpoint
 
 ## 🐳 DevOps & Deployment
 
@@ -225,7 +211,6 @@
 - Safe schema updates
 
 ### Monitoring
-- Celery Flower dashboard
 - API health endpoints
 - Detailed logging
 - Error tracking

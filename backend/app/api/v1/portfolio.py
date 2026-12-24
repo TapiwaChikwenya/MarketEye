@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
+from app.models.asset import Asset
 from app.models.portfolio import Portfolio, PortfolioHolding
 from app.schemas.portfolio import (
     PortfolioCreate,
@@ -43,10 +44,11 @@ async def get_portfolio(
     )
     holdings = result.scalars().all()
 
-    return {
-        **portfolio.__dict__,
-        "holdings": holdings
-    }
+    payload = PortfolioWithHoldings.model_validate(portfolio)
+    payload.holdings = [
+        PortfolioHoldingResponse.model_validate(holding) for holding in holdings
+    ]
+    return payload
 
 
 @router.post("/holdings", response_model=PortfolioHoldingResponse, status_code=201)
@@ -66,6 +68,24 @@ async def add_holding(
         portfolio = Portfolio(user_id=current_user.id)
         db.add(portfolio)
         await db.flush()
+
+    asset_result = await db.execute(
+        select(Asset).filter(Asset.id == holding_data.asset_id)
+    )
+    if asset_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
+    existing_result = await db.execute(
+        select(PortfolioHolding).filter(
+            PortfolioHolding.portfolio_id == portfolio.id,
+            PortfolioHolding.asset_id == holding_data.asset_id,
+        )
+    )
+    if existing_result.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Holding already exists for this asset",
+        )
 
     # Calculate total cost basis
     total_cost_basis = float(holding_data.quantity * holding_data.average_cost_basis)

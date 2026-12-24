@@ -25,7 +25,7 @@ interface PriceDataPoint {
 interface PriceChartProps {
   symbol: string;
   name?: string;
-  assetType: 'STOCK' | 'CRYPTO' | 'ETF' | 'MUTUAL_FUND';
+  assetType: 'STOCK' | 'CRYPTO' | 'ETF' | 'MUTUAL_FUND' | 'INDEX';
   currentPrice?: string;
   changePercent?: string;
   compact?: boolean;
