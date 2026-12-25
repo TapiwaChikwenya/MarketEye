@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from app.core.deps import get_db, get_current_active_user
+from app.core.ids import parse_uuid_or_401
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.models.notification import NotificationLog, EventType, NotificationStatus
@@ -160,9 +161,7 @@ async def notification_stream(
     if payload is None:
         raise HTTPException(status_code=401, detail="Invalid token")
 
-    user_id: str = payload.get("sub")
-    if user_id is None:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    user_id = str(parse_uuid_or_401(payload.get("sub")))
 
     async def event_generator():
         async for chunk in subscribe_alerts(user_id):

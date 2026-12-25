@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.deps import get_db, get_current_active_user
+from app.core.ids import parse_uuid_or_404
 from app.models.user import User
 from app.models.alert import AlertRule, ConditionType
 from app.models.asset import Asset, AssetType
@@ -120,9 +121,10 @@ async def get_alert(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get a specific alert rule."""
+    alert_uuid = parse_uuid_or_404(alert_id, "Alert not found")
     result = await db.execute(
         select(AlertRule).filter(
-            AlertRule.id == alert_id,
+            AlertRule.id == alert_uuid,
             AlertRule.user_id == current_user.id
         )
     )
@@ -142,9 +144,10 @@ async def update_alert(
     current_user: User = Depends(get_current_active_user)
 ):
     """Update an alert rule."""
+    alert_uuid = parse_uuid_or_404(alert_id, "Alert not found")
     result = await db.execute(
         select(AlertRule).filter(
-            AlertRule.id == alert_id,
+            AlertRule.id == alert_uuid,
             AlertRule.user_id == current_user.id
         )
     )
@@ -169,9 +172,10 @@ async def delete_alert(
     current_user: User = Depends(get_current_active_user)
 ):
     """Delete an alert rule."""
+    alert_uuid = parse_uuid_or_404(alert_id, "Alert not found")
     result = await db.execute(
         select(AlertRule).filter(
-            AlertRule.id == alert_id,
+            AlertRule.id == alert_uuid,
             AlertRule.user_id == current_user.id
         )
     )

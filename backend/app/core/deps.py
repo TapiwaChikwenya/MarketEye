@@ -7,6 +7,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.db.base import AsyncSessionLocal
+from app.core.ids import parse_uuid_or_401
 from app.core.security import decode_access_token
 from app.models.user import User
 
@@ -37,9 +38,7 @@ async def get_current_user(
     if payload is None:
         raise credentials_exception
 
-    user_id: str = payload.get("sub")
-    if user_id is None:
-        raise credentials_exception
+    user_id = parse_uuid_or_401(payload.get("sub"))
 
     result = await db.execute(select(User).filter(User.id == user_id))
     user = result.scalar_one_or_none()
