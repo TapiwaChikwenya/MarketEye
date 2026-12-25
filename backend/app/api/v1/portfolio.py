@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.deps import get_db, get_current_active_user
+from app.core.ids import parse_uuid_or_404
 from app.models.user import User
 from app.models.portfolio import Portfolio, PortfolioHolding
 from app.schemas.portfolio import (
@@ -94,6 +95,7 @@ async def remove_holding(
     current_user: User = Depends(get_current_active_user)
 ):
     """Remove a holding from the portfolio."""
+    holding_uuid = parse_uuid_or_404(holding_id, "Holding not found")
     # Get portfolio
     result = await db.execute(
         select(Portfolio).filter(Portfolio.user_id == current_user.id)
@@ -106,7 +108,7 @@ async def remove_holding(
     # Get holding
     result = await db.execute(
         select(PortfolioHolding).filter(
-            PortfolioHolding.id == holding_id,
+            PortfolioHolding.id == holding_uuid,
             PortfolioHolding.portfolio_id == portfolio.id
         )
     )

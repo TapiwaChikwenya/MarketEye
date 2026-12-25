@@ -3,9 +3,11 @@ Asset endpoints.
 """
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
-from app.core.deps import get_db, get_current_active_user
+from app.core.deps import get_db, get_current_active_user, get_current_superuser
+from app.core.ids import parse_uuid_or_404
 from app.models.user import User
 from app.models.asset import Asset, AssetType
 from app.schemas.asset import AssetCreate, AssetResponse, AssetUpdate
@@ -24,11 +26,13 @@ async def search_assets(
     current_user: User = Depends(get_current_active_user)
 ):
     """Search for assets."""
-    # Search in database first
+    # Search in database first. Escape LIKE wildcards so a query of "%"
+    # cannot match every row.
+    literal = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     query = select(Asset).where(
         or_(
-            Asset.symbol.ilike(f"%{q}%"),
-            Asset.name.ilike(f"%{q}%")
+            Asset.symbol.ilike(f"%{literal}%", escape="\\"),
+            Asset.name.ilike(f"%{literal}%", escape="\\"),
         )
     )
 
@@ -53,7 +57,10 @@ async def search_assets(
             )
             db.add(asset)
 
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
 
         # Re-query to get the created assets
         result = await db.execute(
@@ -71,7 +78,8 @@ async def get_asset(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get asset by ID."""
-    result = await db.execute(select(Asset).filter(Asset.id == asset_id))
+    asset_uuid = parse_uuid_or_404(asset_id, "Asset not found")
+    result = await db.execute(select(Asset).filter(Asset.id == asset_uuid))
     asset = result.scalar_one_or_none()
 
     if not asset:
@@ -87,7 +95,8 @@ async def get_asset_price(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get current price for an asset."""
-    result = await db.execute(select(Asset).filter(Asset.id == asset_id))
+    asset_uuid = parse_uuid_or_404(asset_id, "Asset not found")
+    result = await db.execute(select(Asset).filter(Asset.id == asset_uuid))
     asset = result.scalar_one_or_none()
 
     if not asset:
@@ -121,7 +130,8 @@ async def get_asset_history(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get historical price data for an asset."""
-    result = await db.execute(select(Asset).filter(Asset.id == asset_id))
+    asset_uuid = parse_uuid_or_404(asset_id, "Asset not found")
+    result = await db.execute(select(Asset).filter(Asset.id == asset_uuid))
     asset = result.scalar_one_or_none()
 
     if not asset:
@@ -151,9 +161,9 @@ async def get_asset_history(
 async def create_asset(
     asset_data: AssetCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_superuser)
 ):
-    """Create a new asset (admin only or auto-created from search)."""
+    """Create a new asset. Restricted to superusers; search still auto-creates."""
     # Check if asset already exists
     result = await db.execute(select(Asset).filter(Asset.symbol == asset_data.symbol))
     existing_asset = result.scalar_one_or_none()

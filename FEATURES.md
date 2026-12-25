@@ -2,12 +2,11 @@
 
 ## 🎨 Beautiful User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+### Warm paper theme
+- **Paper field**: Light background with ink text and a dark navigation shell
+- **Sapphire primary**: Institutional fintech palette
+- **Smooth Animations**: Framer Motion animations for interactions
+- **Responsive Design**: Desktop, tablet, and mobile layouts
 
 ### Dashboard
 - **Live Asset Tiles**: Real-time price updates with sparkline charts
@@ -47,13 +46,9 @@
 #### Performance Alerts
 - **Percent Change Up**: Alert on X% increase in 24h
 - **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
 
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+Volume, market-cap, and portfolio-value conditions are rejected at create time.
+The worker evaluates price and 24h percent change only.
 
 ### Notification Channels
 

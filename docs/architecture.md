@@ -7,10 +7,10 @@
 ## Components
 - **Frontend (Vite + React/TS)**: Routes (`Landing`, `Login`, `Register`, `Dashboard`), consumes public and authenticated APIs.
 - **API Gateway (FastAPI)**: Routes under `/api/v1`, includes public endpoints for landing data and authenticated endpoints for alerts, portfolio, watchlists, notifications.
-- **Database (PostgreSQL)**: Persists users, assets, alerts, portfolios, watchlists; migrations via Alembic.
+- **Database (PostgreSQL)**: Persists users, assets, alerts, portfolios, watchlists. Tables are created with SQLAlchemy `create_all` on startup; Alembic has no revision files yet.
 - **Cache/Broker (Redis)**: Shared market-data cache (stale-while-revalidate) and Celery broker.
 - **Workers (Celery)**: Market data refresh, alert evaluation, portfolio recompute, cleanup.
-- **External Providers**: Multi-provider market data (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap); Twilio/SMTP for notifications (simulated when credentials missing).
+- **External Providers**: Multi-provider market data (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap); Twilio and SendGrid for notifications (simulated when credentials missing).
 
 ## High-Level Flow
 ```mermaid
@@ -27,7 +27,7 @@ flowchart LR
     ProviderRegistry -->|cache| Redis
     FastAPI -->|Notify| NotificationService
     NotificationService -->|SMS/Call| Twilio
-    NotificationService -->|Email| SMTP
+    NotificationService -->|Email| SendGrid
     CeleryWorkers -->|tasks| Redis
     CeleryWorkers --> Postgres
     CeleryWorkers --> ProviderRegistry

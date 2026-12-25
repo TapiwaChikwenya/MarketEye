@@ -3,10 +3,12 @@ Watchlist endpoints.
 """
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
 from pydantic import BaseModel
 from app.core.deps import get_db, get_current_active_user
+from app.core.ids import parse_uuid_or_404
 from app.models.user import User
 from app.models.watchlist import Watchlist, WatchlistAsset
 from app.models.asset import Asset, AssetType
@@ -83,6 +85,7 @@ async def get_watchlist(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get a specific watchlist with its assets."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
     result = await db.execute(
         select(Watchlist).filter(
             Watchlist.id == watchlist_id,
@@ -130,6 +133,7 @@ async def update_watchlist(
     current_user: User = Depends(get_current_active_user)
 ):
     """Update a watchlist."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
     result = await db.execute(
         select(Watchlist).filter(
             Watchlist.id == watchlist_id,
@@ -157,6 +161,7 @@ async def delete_watchlist(
     current_user: User = Depends(get_current_active_user)
 ):
     """Delete a watchlist."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
     result = await db.execute(
         select(Watchlist).filter(
             Watchlist.id == watchlist_id,
@@ -180,6 +185,7 @@ async def add_asset_to_watchlist(
     current_user: User = Depends(get_current_active_user)
 ):
     """Add an asset to a watchlist."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
     # Verify watchlist ownership
     result = await db.execute(
         select(Watchlist).filter(
@@ -218,7 +224,11 @@ async def add_asset_to_watchlist(
         sort_order=asset_data.sort_order
     )
     db.add(watchlist_asset)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail="Asset already in watchlist")
 
     return {"message": "Asset added to watchlist"}
 
@@ -231,6 +241,8 @@ async def remove_asset_from_watchlist(
     current_user: User = Depends(get_current_active_user)
 ):
     """Remove an asset from a watchlist."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
+    asset_id = parse_uuid_or_404(asset_id, "Asset not found")
     # Verify watchlist ownership
     result = await db.execute(
         select(Watchlist).filter(
@@ -261,6 +273,7 @@ async def add_asset_by_symbol(
     current_user: User = Depends(get_current_active_user)
 ):
     """Add an asset to a watchlist by symbol (creates asset if it doesn't exist)."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
     # Verify watchlist ownership
     result = await db.execute(
         select(Watchlist).filter(
@@ -315,7 +328,11 @@ async def add_asset_by_symbol(
         sort_order=asset_data.sort_order
     )
     db.add(watchlist_asset)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        return {"message": "Asset already in watchlist", "asset_id": str(asset.id)}
 
     return {"message": "Asset added to watchlist", "asset_id": str(asset.id)}
 
@@ -328,6 +345,7 @@ async def remove_asset_by_symbol(
     current_user: User = Depends(get_current_active_user)
 ):
     """Remove an asset from a watchlist by symbol."""
+    watchlist_id = parse_uuid_or_404(watchlist_id, "Watchlist not found")
     # Verify watchlist ownership
     result = await db.execute(
         select(Watchlist).filter(

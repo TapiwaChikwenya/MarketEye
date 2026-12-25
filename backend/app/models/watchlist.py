@@ -1,7 +1,7 @@
 """
 Watchlist models.
 """
-from sqlalchemy import Column, String, DateTime, ForeignKey, Integer
+from sqlalchemy import Column, String, DateTime, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -34,6 +34,9 @@ class WatchlistAsset(Base):
     """Association table for watchlist and assets (many-to-many)."""
 
     __tablename__ = "watchlist_assets"
+    __table_args__ = (
+        UniqueConstraint("watchlist_id", "asset_id", name="uq_watchlist_asset"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     watchlist_id = Column(UUID(as_uuid=True), ForeignKey("watchlists.id", ondelete="CASCADE"), nullable=False)
