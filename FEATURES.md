@@ -2,16 +2,15 @@
 
 ## 🎨 Beautiful User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+### Warm paper UI
+- **Paper background** with a dark navigation bar
+- **Recharts** price charts
+- **Smooth Animations**: Framer Motion animations for interactions
+- **Responsive Design**: desktop, tablet, and mobile
 
 ### Dashboard
-- **Live Asset Tiles**: Real-time price updates with sparkline charts
-- **Portfolio Summary**: Total value, daily P&L, top gainers/losers
+- **Live Asset Tiles**: Real-time price updates with Recharts
+- **Tracked list**: The dashboard My Portfolio tab lists tracked symbols. The `/portfolio` API exists; there is no dedicated portfolio React page yet.
 - **Alert Status**: Active alerts and recent triggers
 - **Quick Actions**: Search, add assets, create alerts
 - **Cyber Grid Background**: Animated background with subtle grid pattern
@@ -47,13 +46,7 @@
 #### Performance Alerts
 - **Percent Change Up**: Alert on X% increase in 24h
 - **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
-
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+Volume, market-cap, and portfolio-level conditions are not evaluated by the worker.
 
 ### Notification Channels
 
@@ -70,14 +63,12 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
-- HTML email templates
-- Rich formatting
-- Works out of the box
+- SendGrid HTML email
+- Password-reset mail uses the same provider
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### In-app notifications
+- Server-Sent Events alert stream
+- Browser notifications
 
 ### Advanced Alert Features
 

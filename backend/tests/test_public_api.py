@@ -21,6 +21,17 @@ def test_public_search_rejects_empty_query_string():
         assert r.status_code == 422
 
 
+def test_public_history_failure_is_503(monkeypatch):
+    async def boom(*_args, **_kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(public.market_data_service, "get_historical_data", boom)
+    with TestClient(_minimal) as client:
+        r = client.get("/api/v1/public/asset/AAPL/history")
+        assert r.status_code == 503
+        assert r.json()["detail"] == "Historical data is temporarily unavailable"
+
+
 def test_public_market_stats_ok():
     with TestClient(_minimal) as client:
         r = client.get("/api/v1/public/market-stats")

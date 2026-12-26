@@ -293,12 +293,10 @@ async def get_asset_history_public(
         }
     except Exception:
         logger.exception("Public history fetch failed for %s", symbol)
-        return {
-            "symbol": symbol,
-            "period": period,
-            "interval": interval,
-            "data": [],
-        }
+        raise HTTPException(
+            status_code=503,
+            detail="Historical data is temporarily unavailable",
+        )
 
 
 @router.get("/asset/{symbol}/price")

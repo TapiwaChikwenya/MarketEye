@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Search, TrendingUp, TrendingDown, Wallet, Bell, Settings, RefreshCw, LogOut, 
@@ -54,6 +54,7 @@ export function Dashboard() {
   const navigate = useNavigate();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchAbortRef = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
@@ -229,24 +230,40 @@ export function Dashboard() {
   // Search functionality
   const handleSearch = async (query: string) => {
     setSearchQuery(query);
-    
+    searchAbortRef.current?.abort();
+
     if (query.length < 2) {
       setSearchResults([]);
       setLiveSearchResults([]);
+      setIsSearching(false);
       return;
     }
-    
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    setLiveSearchResults([]);
     setIsSearching(true);
     try {
-      const response = await fetch(`${API_URL}/api/v1/public/search?q=${encodeURIComponent(query)}`);
+      const response = await fetch(
+        `${API_URL}/api/v1/public/search?q=${encodeURIComponent(query)}`,
+        { signal: controller.signal },
+      );
       const data = await response.json();
+      if (controller.signal.aborted) {
+        return;
+      }
       const results = data.results || [];
       setSearchResults(results);
       setLiveSearchResults(results);
     } catch (error) {
+      if ((error as { name?: string }).name === 'AbortError') {
+        return;
+      }
       console.error('Search error:', error);
     } finally {
-      setIsSearching(false);
+      if (!controller.signal.aborted) {
+        setIsSearching(false);
+      }
     }
   };
 
