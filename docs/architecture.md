@@ -10,7 +10,7 @@
 - **Database (PostgreSQL)**: Persists users, assets, alerts, portfolios, watchlists; migrations via Alembic.
 - **Cache/Broker (Redis)**: Shared market-data cache (stale-while-revalidate) and Celery broker.
 - **Workers (Celery)**: Market data refresh, alert evaluation, portfolio recompute, cleanup.
-- **External Providers**: Multi-provider market data (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap); Twilio/SMTP for notifications (simulated when credentials missing).
+- **External Providers**: Multi-provider market data (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap); Twilio and SendGrid for notifications (simulated when credentials missing). The live alert stream is SSE.
 
 ## High-Level Flow
 ```mermaid
@@ -27,7 +27,7 @@ flowchart LR
     ProviderRegistry -->|cache| Redis
     FastAPI -->|Notify| NotificationService
     NotificationService -->|SMS/Call| Twilio
-    NotificationService -->|Email| SMTP
+    NotificationService -->|Email| SendGrid
     CeleryWorkers -->|tasks| Redis
     CeleryWorkers --> Postgres
     CeleryWorkers --> ProviderRegistry
