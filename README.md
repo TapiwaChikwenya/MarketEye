@@ -1,42 +1,41 @@
-# MarketEye 📈
+# MarketEye
 
-**24/7 Investment Watcher** - Monitor markets and assets with intelligent alerts via SMS, calls, push notifications, and email.
+**24/7 Investment Watcher** — monitor stocks, ETFs, crypto, and mutual funds, then fire price and percent-change alerts by email, SMS, voice call, or in-app push.
 
-## 🚀 Features
+## Features
 
-- 📊 Real-time market monitoring (Stocks, ETFs, Crypto, Mutual Funds)
-- 🔔 Smart alerts with customizable conditions (price, %, volume, portfolio-level)
-- 📱 Multi-channel notifications (SMS, Call, Push, Email)
-- 💼 Virtual portfolio tracking with P&L analytics
-- 🎨 Futuristic dark-themed UI with smooth animations
-- 🔒 Secure authentication with JWT
-- 🌙 Quiet hours and notification preferences
-- 📈 Live charts with technical indicators
+- Market monitoring for stocks, ETFs, crypto, mutual funds, and indexes
+- Alerts the worker actually evaluates: price above/below and percent change up/down
+- Volume, market-cap, and portfolio conditions are stored by older clients and rejected at create time until the worker evaluates them
+- Notification channels: SendGrid email, Twilio SMS, Twilio voice, and in-app push over Server-Sent Events
+- Watchlists and a tracked-asset list on the dashboard
+- Portfolio REST API and a Celery worker that revalues holdings (no portfolio page in the React UI yet)
+- JWT authentication, password reset, quiet hours, and an admin console for superusers
+- Public landing data: trending, search, quotes, and history
+- Warm paper UI with a dark nav; charts use Recharts
 
-## 🛠️ Tech Stack
+## Tech stack
 
 ### Backend
-- **FastAPI** - High-performance Python web framework
-- **PostgreSQL** - Relational database
-- **Redis** - Caching and message broker
-- **SQLAlchemy** - ORM with async support
-- **Celery** - Background task processing
-- **WebSockets** - Real-time updates
+- **FastAPI** — HTTP API under `/api/v1`
+- **PostgreSQL** — users, assets, alerts, watchlists, portfolio, daily price history
+- **Redis** — quote cache and Celery broker
+- **SQLAlchemy** — ORM with async sessions
+- **Celery** — market-data refresh, alert evaluation, portfolio recompute
+- **SSE** — `/api/v1/notifications/stream` for live alert events
 
 ### Frontend
-- **React + TypeScript** - Type-safe UI development
-- **Vite** - Lightning-fast build tool
-- **TailwindCSS** - Utility-first CSS framework
-- **Framer Motion** - Beautiful animations
-- **shadcn/ui** - High-quality component library
-- **Lightweight Charts** - Professional financial charts
+- **React + TypeScript + Vite**
+- **TailwindCSS**, **Framer Motion**, Radix-based UI primitives
+- **Recharts** — price charts from `/api/v1/public/history`
 
-### Market Data (Free APIs)
-- **yfinance** - Yahoo Finance (stocks, ETFs, indices)
-- **CoinGecko** - Cryptocurrency data
-- **Alpha Vantage** - Backup market data
+### Market data
+- **Finnhub** — optional primary US quotes
+- **yfinance** — Yahoo Finance fallback (pinned at 0.2.36)
+- **Alpha Vantage** — optional backup
+- **CoinGecko** / **CoinCap** — crypto
 
-## 📋 Prerequisites
+## Prerequisites
 
 - Python 3.11+
 - Node.js 18+
@@ -44,19 +43,14 @@
 - Redis 7+
 - Docker & Docker Compose (optional)
 
-## 🚀 Quick Start
+## Quick start
 
 ### Using Docker (Recommended)
 
 ```bash
-# Clone the repository
 git clone https://github.com/TapiwaChikwenya/MarketEye.git
 cd MarketEye
-
-# Start all services
 docker-compose up -d
-
-# Access the application
 # Frontend: http://localhost:5173
 # Backend API: http://localhost:8000
 # API Docs: http://localhost:8000/docs
@@ -65,11 +59,9 @@ docker-compose up -d
 ### Production-Style Docker Deployment (LAN/Another Device)
 
 ```bash
-# 1) Clone
 git clone https://github.com/TapiwaChikwenya/MarketEye.git
 cd MarketEye
-
-# 2) Create/Update .env at repo root
+# Create/Update .env at repo root
 # Required:
 #   SECRET_KEY=<strong-random-secret>
 # Optional:
@@ -78,22 +70,12 @@ cd MarketEye
 #   POSTGRES_DB=marketeye
 #   FINNHUB_API_KEY=<recommended>
 #   ALPHA_VANTAGE_API_KEY=<optional>
+#   SENDGRID_API_KEY=<required for email delivery>
 #   CORS_ORIGINS=http://<server-ip>,http://localhost
 #   VITE_API_URL=   # leave empty to auto-use current host
 
-# 3) Build and start production stack (API + workers; no UI on :5173)
 docker compose -f docker-compose.prod.yml up -d --build
-
-# Optional: nginx static UI on port 80 only (does not use :5173)
-# docker compose -f docker-compose.prod.yml --profile prod-ui up -d --build frontend
-
-# Local UI development (live reload): npm run dev → http://localhost:5173
-
-# 4) Access
-# App (prod-ui profile): http://<server-ip>/
-# App (local dev):       http://localhost:5173
-# API docs: http://<server-ip>/docs
-# Health:   http://<server-ip>/health
+# Optional nginx UI: docker compose -f docker-compose.prod.yml --profile prod-ui up -d --build frontend
 ```
 
 #### If another device cannot reach the site
@@ -101,144 +83,105 @@ docker compose -f docker-compose.prod.yml up -d --build
 - Use the server LAN IP (for example `http://192.168.x.x`), not `localhost`.
 - Ensure host firewall allows inbound TCP `80` (and `8000` if directly testing backend).
 - Confirm both devices are on the same subnet and AP client isolation is disabled.
-- Verify published ports are listening:
-  - `docker compose -f docker-compose.prod.yml ps`
-  - `curl http://localhost/health`
-- If app loads but API calls fail in browser, hard refresh after rebuild (`Ctrl/Cmd+Shift+R`) to clear old frontend bundle.
+- Verify published ports with `docker compose -f docker-compose.prod.yml ps` and `curl http://localhost/health`.
 
-### Manual Setup
+### Manual setup
 
 #### Backend
 
 ```bash
 cd backend
-
-# Create virtual environment
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
+source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-
-# Set up environment variables
 cp .env.example .env
-# Edit .env with your configuration
-
-# Run database migrations
+# Edit .env
 alembic upgrade head
-
-# Start the server
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
 
-# In another terminal, start Celery worker
+In other terminals:
+
+```bash
 celery -A app.celery_app worker --loglevel=info
-
-# Start Celery beat scheduler
 celery -A app.celery_app beat --loglevel=info
 ```
+
+On startup the API also runs `Base.metadata.create_all` and upgrades the
+`price_history` unique key to `(symbol, asset_type, date)` on PostgreSQL.
 
 #### Frontend
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Set up environment variables
 cp .env.example .env
-# Edit .env with your configuration
-
-# Start development server
 npm run dev
 ```
 
-## 📚 Documentation
+## Documentation
 
-- [API Documentation](http://localhost:8000/docs) - Interactive OpenAPI docs
-- [Architecture Guide](./docs/architecture.md) - system topology, flows, and operations
-- [Public Market Data Feature](./docs/feature-public-market-data.md) - landing/demo data paths and safeguards
+- [API Documentation](http://localhost:8000/docs)
+- [Architecture Guide](./docs/architecture.md)
+- [Public Market Data Feature](./docs/feature-public-market-data.md)
+- [FEATURES.md](./FEATURES.md) — shipped vs not-yet-evaluated product surface
+- [RUNBOOK.md](./RUNBOOK.md)
 
-## 🔐 Environment Variables
+## Environment variables
 
-Copy `backend/.env.example` to `backend/.env` and adjust values. The snippets below highlight the most important groups.
-
-### Backend (.env)
+Copy `backend/.env.example` to `backend/.env`.
 
 ```env
-# Database (async + sync URLs for tooling)
 DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/marketeye
 DATABASE_URL_SYNC=postgresql://user:password@localhost:5432/marketeye
-
-# Redis
 REDIS_URL=redis://localhost:6379/0
-
-# JWT
 SECRET_KEY=your-secret-key-here
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
-
-# Password reset emails (links point to your SPA)
 PASSWORD_RESET_TOKEN_EXPIRE_MINUTES=60
 FRONTEND_BASE_URL=http://localhost:5173
 
-# Twilio (SMS/Calls)
 TWILIO_ACCOUNT_SID=your-account-sid
 TWILIO_AUTH_TOKEN=your-auth-token
 TWILIO_PHONE_NUMBER=your-twilio-number
 
-# Email (SMTP) — see [SMTP setup](#smtp-setup-email-alerts--password-reset)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@yourdomain.com
-SMTP_FROM_NAME=MarketEye
+SENDGRID_API_KEY=SG.your-sendgrid-api-key-here
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=False
 
-# Market Data APIs (optional)
-ALPHA_VANTAGE_API_KEY=your-api-key
+FINNHUB_API_KEY=
+ALPHA_VANTAGE_API_KEY=
 COINGECKO_API_KEY=
 
-# Application
 ENVIRONMENT=development
 CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 ```
 
-### SMTP setup (email alerts & password reset)
+### SendGrid setup (email alerts and password reset)
 
-SMTP is used for **transactional email**: alert notifications, and **forgot-password** messages that contain a reset link.
-
-1. **Choose a provider** (Gmail, SendGrid, Amazon SES, your own MTA, etc.). For **Gmail**, use an [App Password](https://support.google.com/accounts/answer/185833) on a Google account with 2-Step Verification enabled—do not use your normal login password.
-2. **Set the variables** in `backend/.env`:
-   - `SMTP_HOST`, `SMTP_PORT` — typically `smtp.gmail.com` and `587` with STARTTLS (the app uses STARTTLS).
-   - `SMTP_USER` / `SMTP_PASSWORD` — provider credentials (for Gmail, the app password).
-   - `SMTP_FROM_EMAIL` / `SMTP_FROM_NAME` — what recipients see as the sender (use a domain or address you are allowed to send from).
-3. **Set `FRONTEND_BASE_URL`** to the exact origin users use in the browser, with **no trailing slash** (for example `https://app.example.com` in production). Password reset links are built as `{FRONTEND_BASE_URL}/reset-password?token=...`. If this is wrong, links in emails will point at the wrong host.
-4. **Without SMTP**, the API still accepts forgot-password requests, but email is not delivered; the server logs a demo placeholder instead. Configure SMTP before relying on password reset or email alerts in production.
+1. Create a SendGrid API key with Mail Send permission.
+2. Verify `SENDGRID_FROM_EMAIL` as a sender.
+3. Set `FRONTEND_BASE_URL` to the SPA origin with no trailing slash. Reset links are `{FRONTEND_BASE_URL}/reset-password?token=...`.
+4. Without `SENDGRID_API_KEY`, forgot-password and email alerts stay in demo mode and are logged instead of delivered.
 
 ### Admin console and API
 
-Access is limited to users with **`is_superuser = true`** in the database (the `users` table).
-
-**Grant admin access (PostgreSQL example):**
+Access is limited to users with **`is_superuser = true`**.
 
 ```sql
 UPDATE users SET is_superuser = true WHERE email = 'you@example.com';
 ```
 
-**Web UI:** sign in, then open **`/admin`** (for example `http://localhost:5173/admin` in local dev). The navbar shows an **Admin** link when your account is a superuser. Non-admin users are redirected away from `/admin`.
-
-**HTTP API:** all routes are under **`/api/v1/admin`** and require a **Bearer JWT** from `POST /api/v1/auth/login` (same token as the rest of the app). Examples:
+Sign in, then open **`/admin`**. HTTP routes live under **`/api/v1/admin`** and need a Bearer JWT from `POST /api/v1/auth/login`.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/api/v1/admin/overview` | Aggregated usage (users, alerts, tracked assets, cache hit/miss, etc.) |
-| `GET` | `/api/v1/admin/users` | Paginated user list (`skip`, `limit` query params) |
+| `GET` | `/api/v1/admin/overview` | Aggregated usage |
+| `GET` | `/api/v1/admin/users` | Paginated user list |
 | `PATCH` | `/api/v1/admin/users/{user_id}` | Update `is_active` / `is_superuser` |
-| `GET` | `/api/v1/admin/system/health` | Uptime, DB/Redis latency, configured TTLs |
+| `GET` | `/api/v1/admin/system/health` | Uptime, DB/Redis latency, cache TTLs |
 | `GET` | `/api/v1/admin/stocks/usage` | Top tracked symbols |
-
-Interactive documentation: **[`/docs`](http://localhost:8000/docs)** (Swagger UI) — expand the **Admin** tag. In production, replace the host with your deployed API origin.
 
 ### Frontend (.env)
 
@@ -247,96 +190,98 @@ VITE_API_URL=http://localhost:8000
 VITE_WS_URL=ws://localhost:8000
 ```
 
-## 🏗️ Project Structure
+`VITE_WS_URL` is unused. Live alerts use SSE against `VITE_API_URL`.
+
+## Project structure
 
 ```
 MarketEye/
 ├── backend/
 │   ├── app/
-│   │   ├── api/              # API routes
-│   │   ├── core/             # Core configuration
-│   │   ├── models/           # SQLAlchemy models
-│   │   ├── schemas/          # Pydantic schemas
-│   │   ├── services/         # Business logic
-│   │   ├── workers/          # Celery tasks
-│   │   └── main.py           # FastAPI app
-│   ├── alembic/              # Database migrations
-│   ├── tests/                # Backend tests
+│   │   ├── api/v1/           # auth, assets, alerts, tracked, watchlists, portfolio, public, notifications, admin
+│   │   ├── core/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── services/         # market data, SendGrid/Twilio notifications, SSE
+│   │   ├── workers/
+│   │   └── main.py
+│   ├── alembic/
+│   ├── tests/
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── components/       # React components
-│   │   ├── pages/            # Page components
-│   │   ├── hooks/            # Custom hooks
-│   │   ├── lib/              # Utilities
-│   │   ├── services/         # API services
-│   │   └── App.tsx
-│   ├── public/
+│   │   ├── components/       # AssetTile, PriceChart, Navbar
+│   │   ├── pages/            # Landing, Login, Register, Dashboard, Admin, password reset
+│   │   ├── hooks/            # notifications + SSE alert stream
+│   │   └── services/
 │   └── package.json
 ├── docker-compose.yml
+├── docker-compose.prod.yml
 └── README.md
 ```
 
-## 🎨 UI Preview
+## UI
 
-The app features a cyberpunk-inspired dark theme with:
-- Neon accent colors (cyan, magenta, lime)
-- Smooth animations and transitions
-- Real-time sparkline charts
-- Glassmorphism effects
-- Responsive grid layouts
+The signed-in app uses a warm paper background, sapphire primary actions, and a dark navigation shell. Price charts are Recharts area charts. The dashboard **My Portfolio** tab lists tracked symbols, not `/api/v1/portfolio` holdings.
 
-## 📱 Key Features
+Tracked symbols that are missing from the trending payload are quoted from `/api/v1/public/asset/{symbol}/price`.
 
-### Alert Conditions
-- Price above/below threshold
-- Percentage change (daily, hourly)
+## Alert conditions
+
+Evaluated every worker pass:
+
+- Price above / below a threshold
+- Percent change up / down
+
+Accepted by older docs and clients, rejected at create time until implemented:
+
 - Volume spikes
+- Market-cap thresholds
 - Portfolio-level alerts
-- Custom indicator-based alerts
 
-### Notification Channels
+Repeat behaviors: one-time, hourly, daily, unlimited. Quiet hours are stored on the user record. `MAX_NOTIFICATIONS_PER_DAY` caps sends. `MAX_ALERTS_PER_USER` is configured and not yet enforced at create time.
+
+## Notification channels
+
+- Email via SendGrid
 - SMS via Twilio
 - Voice calls via Twilio
-- Email via SMTP
-- Push notifications (coming soon)
+- In-app push via SSE (`PUSH`)
+- `MULTI` sends email and push
 
-### Portfolio Analytics
-- Real-time P&L tracking
-- Asset allocation breakdown
-- Performance metrics
-- Top gainers/losers
+## Portfolio API
 
-## 🧪 Testing
+- Create a virtual portfolio and holdings
+- Celery recomputes value and P&L
+- No React portfolio page ships yet
+
+## Testing
 
 ```bash
-# Backend tests
 cd backend
 pytest
 
-# Frontend tests
 cd frontend
-npm test
+npx tsc --noEmit
+npm run build
 ```
 
-## 🤝 Contributing
+The frontend has no `npm test` script.
 
-Contributions are welcome! Please read our [Contributing Guide](./CONTRIBUTING.md) for details.
+## Contributing
 
-## 📄 License
+See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+## License
 
-## ⚠️ Disclaimer
+MIT — see [LICENSE](./LICENSE).
+
+## Disclaimer
 
 **MarketEye is for informational purposes only. It is not a broker and does not execute trades. Data may be delayed. This is not financial advice. Always verify with your broker before making investment decisions.**
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
-- Market data powered by Yahoo Finance, CoinGecko, and Alpha Vantage
-- Charts by TradingView Lightweight Charts
+- Market data from Finnhub, Yahoo Finance, Alpha Vantage, CoinGecko, and CoinCap
+- Charts by Recharts
 - Icons by Lucide
-
----
-
-Built with ❤️ by the MarketEye team

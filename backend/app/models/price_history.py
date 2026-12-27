@@ -16,7 +16,7 @@ from app.models.asset import AssetType
 
 
 class PriceHistory(Base):
-    """Daily OHLCV price history, keyed by (symbol, date)."""
+    """Daily OHLCV price history, keyed by (symbol, asset_type, date)."""
 
     __tablename__ = "price_history"
 
@@ -31,8 +31,8 @@ class PriceHistory(Base):
     volume = Column(Numeric(20, 2), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("symbol", "date", name="uq_symbol_date"),
-        Index("ix_price_history_symbol_date", "symbol", "date"),
+        UniqueConstraint("symbol", "asset_type", "date", name="uq_symbol_asset_type_date"),
+        Index("ix_price_history_symbol_type_date", "symbol", "asset_type", "date"),
     )
 
     def __repr__(self):

@@ -35,8 +35,8 @@ def _trending_cache_ttl_seconds() -> float:
 
 
 def _parse_public_asset_type(asset_type: str | None) -> AssetType:
-    """Map query string to AssetType; default STOCK."""
-    u = (asset_type or "STOCK").upper().strip()
+    """Map query string to AssetType. Unknown values are rejected."""
+    u = (asset_type or "STOCK").upper().strip().replace("-", "_")
     mapping = {
         "CRYPTO": AssetType.CRYPTO,
         "STOCK": AssetType.STOCK,
@@ -44,7 +44,10 @@ def _parse_public_asset_type(asset_type: str | None) -> AssetType:
         "MUTUAL_FUND": AssetType.MUTUAL_FUND,
         "INDEX": AssetType.INDEX,
     }
-    return mapping.get(u, AssetType.STOCK)
+    parsed = mapping.get(u)
+    if parsed is None:
+        raise HTTPException(status_code=422, detail="Unknown asset_type")
+    return parsed
 
 
 # ------------------------------------------------------------------
@@ -278,12 +281,7 @@ async def get_asset_history_public(
         )
 
         if not historical_data:
-            return {
-                "symbol": symbol,
-                "period": period,
-                "interval": interval,
-                "data": [],
-            }
+            raise HTTPException(status_code=404, detail="No historical data available")
 
         return {
             "symbol": symbol,
@@ -291,14 +289,11 @@ async def get_asset_history_public(
             "interval": interval,
             "data": historical_data,
         }
+    except HTTPException:
+        raise
     except Exception:
         logger.exception("Public history fetch failed for %s", symbol)
-        return {
-            "symbol": symbol,
-            "period": period,
-            "interval": interval,
-            "data": [],
-        }
+        raise HTTPException(status_code=503, detail="Historical data provider unavailable")
 
 
 @router.get("/asset/{symbol}/price")
@@ -311,20 +306,22 @@ async def get_asset_price_public(
     Supports STOCK, ETF, CRYPTO, MUTUAL_FUND.
     """
     try:
-        at = (asset_type or "STOCK").upper().strip()
-        if at == "CRYPTO":
+        at = _parse_public_asset_type(asset_type)
+        if at == AssetType.CRYPTO:
             data = await market_data_service.get_crypto_price(symbol)
-        elif at == "MUTUAL_FUND":
+        elif at == AssetType.MUTUAL_FUND:
             data = await market_data_service.get_mutual_fund_price(symbol)
-        elif at == "ETF":
+        elif at == AssetType.ETF:
             data = await market_data_service.get_etf_price(symbol)
         else:
             data = await market_data_service.get_stock_price(symbol)
 
         if not data:
-            return {"error": "Unable to fetch price data", "symbol": symbol}
+            raise HTTPException(status_code=404, detail="Unable to fetch price data")
 
         return data
+    except HTTPException:
+        raise
     except Exception:
         logger.exception("Public price fetch failed for %s", symbol)
-        return {"error": "Unable to fetch price data", "symbol": symbol}
+        raise HTTPException(status_code=503, detail="Price provider unavailable")

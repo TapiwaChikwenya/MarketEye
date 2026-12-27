@@ -28,3 +28,33 @@ def test_public_market_stats_ok():
         body = r.json()
         assert "uptime" in body
         assert "total_users" in body
+
+
+def test_public_history_rejects_unknown_asset_type():
+    with TestClient(_minimal) as client:
+        r = client.get("/api/v1/public/asset/AAPL/history?asset_type=BOND")
+        assert r.status_code == 422
+
+
+def test_public_price_rejects_unknown_asset_type():
+    with TestClient(_minimal) as client:
+        r = client.get("/api/v1/public/asset/AAPL/price?asset_type=BOND")
+        assert r.status_code == 422
+
+
+def test_public_asset_history_returns_503_when_provider_fails(monkeypatch):
+    async def boom(*_args, **_kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(public.market_data_service, "get_historical_data", boom)
+    with TestClient(_minimal) as client:
+        r = client.get("/api/v1/public/asset/AAPL/history?asset_type=STOCK")
+        assert r.status_code == 503
+
+
+def test_price_history_unique_key_includes_asset_type():
+    from app.models.price_history import PriceHistory
+
+    names = {constraint.name for constraint in PriceHistory.__table__.constraints}
+    assert "uq_symbol_asset_type_date" in names
+    assert "uq_symbol_date" not in names

@@ -5,12 +5,12 @@
 - Scope: Frontend (React) + Backend (FastAPI) + PostgreSQL + Redis + Celery workers + external market/notification providers.
 
 ## Components
-- **Frontend (Vite + React/TS)**: Routes (`Landing`, `Login`, `Register`, `Dashboard`), consumes public and authenticated APIs.
+- **Frontend (Vite + React/TS)**: Routes (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Dashboard`, `Admin`), consumes public and authenticated APIs. Charts use Recharts. Live alerts use SSE.
 - **API Gateway (FastAPI)**: Routes under `/api/v1`, includes public endpoints for landing data and authenticated endpoints for alerts, portfolio, watchlists, notifications.
 - **Database (PostgreSQL)**: Persists users, assets, alerts, portfolios, watchlists; migrations via Alembic.
 - **Cache/Broker (Redis)**: Shared market-data cache (stale-while-revalidate) and Celery broker.
 - **Workers (Celery)**: Market data refresh, alert evaluation, portfolio recompute, cleanup.
-- **External Providers**: Multi-provider market data (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap); Twilio/SMTP for notifications (simulated when credentials missing).
+- **External Providers**: Multi-provider market data (Finnhub, yfinance, Alpha Vantage, CoinGecko, CoinCap); Twilio for SMS/voice and SendGrid for email (simulated when credentials missing).
 
 ## High-Level Flow
 ```mermaid
@@ -27,7 +27,8 @@ flowchart LR
     ProviderRegistry -->|cache| Redis
     FastAPI -->|Notify| NotificationService
     NotificationService -->|SMS/Call| Twilio
-    NotificationService -->|Email| SMTP
+    NotificationService -->|Email| SendGrid
+    FastAPI -->|SSE| Browser
     CeleryWorkers -->|tasks| Redis
     CeleryWorkers --> Postgres
     CeleryWorkers --> ProviderRegistry
@@ -58,7 +59,7 @@ flowchart LR
 1. User authenticates and creates an alert via `/api/v1/alerts`. The UI sends a real asset UUID when it has one. Trending cards only have a ticker, so the API resolves or creates an `assets` row from `symbol` before insert. Volume, market-cap, and portfolio conditions are rejected with 400 until the worker evaluates them.
 2. Alert stored in PostgreSQL; any cache warmed in Redis if enabled.
 3. Celery alert worker runs on schedule, fetches latest prices via `ProviderRegistry` for rows in `assets`.
-4. Worker evaluates price and percent-change conditions. Quiet hours use the user's clock and wrap overnight (the settings default is 22:00–08:00).
+4. Worker evaluates price and percent-change conditions. Quiet hours are stored on the user; overnight windows wrap midnight.
 5. When the condition matches, `NotificationService` sends SMS/call/email (or demo-mode logs). A one-time alert is deactivated only after `status=sent`. A failed send is logged and the rule stays active for the next pass.
 6. Frontend polls or refreshes data to reflect alert status.
 
@@ -99,7 +100,7 @@ Password-reset JWTs are signed with the same key as access tokens and carry `typ
 - Market data: `FINNHUB_API_KEY`, `ALPHA_VANTAGE_API_KEY`, `COINGECKO_API_KEY` (all optional; app degrades gracefully)
 - `COINCAP_ENABLED` (default true), `PROVIDER_CIRCUIT_BREAKER_THRESHOLD`, `PROVIDER_CIRCUIT_BREAKER_TIMEOUT`
 - `CACHE_FRESH_TTL_SECONDS`, `CACHE_STALE_TTL_SECONDS`
-- Notification: `TWILIO_*`, `SMTP_*`
+- Notification: `TWILIO_*`, `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL`, `SENDGRID_FROM_NAME`, `SENDGRID_SANDBOX_MODE`
 - Alert/worker tuning: `ALERT_CHECK_INTERVAL_SECONDS`, `MARKET_DATA_CACHE_TTL_SECONDS`
 
 ## Deployment

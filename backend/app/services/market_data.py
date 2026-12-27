@@ -1140,7 +1140,7 @@ def _expected_trading_days(
 
 
 async def _query_price_history(
-    symbol: str, from_date, to_date
+    symbol: str, from_date, to_date, asset_type: AssetType | None = None
 ) -> List[Dict[str, Any]]:
     """Read daily OHLCV from price_history table."""
     try:
@@ -1149,13 +1149,16 @@ async def _query_price_history(
         from app.models.price_history import PriceHistory
 
         async with AsyncSessionLocal() as session:
+            filters = [
+                PriceHistory.symbol == symbol.upper(),
+                PriceHistory.date >= from_date,
+                PriceHistory.date <= to_date,
+            ]
+            if asset_type is not None:
+                filters.append(PriceHistory.asset_type == asset_type)
             stmt = (
                 select(PriceHistory)
-                .where(
-                    PriceHistory.symbol == symbol.upper(),
-                    PriceHistory.date >= from_date,
-                    PriceHistory.date <= to_date,
-                )
+                .where(*filters)
                 .order_by(PriceHistory.date)
             )
             result = await session.execute(stmt)
@@ -1226,7 +1229,7 @@ async def _store_history_points(
         async with AsyncSessionLocal() as session:
             stmt = pg_insert(PriceHistory).values(rows)
             stmt = stmt.on_conflict_do_update(
-                constraint="uq_symbol_date",
+                constraint="uq_symbol_asset_type_date",
                 set_={
                     "open": stmt.excluded.open,
                     "high": stmt.excluded.high,
@@ -1353,7 +1356,7 @@ class MarketDataService:
 
         from_date, to_date = _period_to_date_range(period)
 
-        db_points = await _query_price_history(symbol, from_date, to_date)
+        db_points = await _query_price_history(symbol, from_date, to_date, asset_type)
 
         trading_days_expected = _expected_trading_days(from_date, to_date, asset_type)
         has_enough = len(db_points) >= max(1, int(trading_days_expected * 0.7))
