@@ -124,7 +124,7 @@ async def _upsert_price_rows(rows: list[dict]) -> int:
     async with AsyncSessionLocal() as session:
         stmt = pg_insert(PriceHistory).values(rows)
         stmt = stmt.on_conflict_do_update(
-            constraint="uq_symbol_date",
+            constraint="uq_symbol_asset_type_date",
             set_={
                 "open": stmt.excluded.open,
                 "high": stmt.excluded.high,

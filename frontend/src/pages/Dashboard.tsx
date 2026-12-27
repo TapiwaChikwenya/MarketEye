@@ -121,6 +121,42 @@ export function Dashboard() {
     repeat_behavior: 'ONE_TIME',
   });
 
+  const refreshOffListTrackedQuotes = useCallback(async (tracked: TrackedAsset[], trending: Asset[]) => {
+    const trendingSymbols = new Set(trending.map(asset => asset.symbol));
+    const missing = tracked.filter(item => !trendingSymbols.has(item.symbol));
+    if (missing.length === 0) return;
+
+    const quotes = await Promise.all(missing.map(async (item) => {
+      try {
+        const response = await fetch(
+          `${API_URL}/api/v1/public/asset/${encodeURIComponent(item.symbol)}/price?asset_type=${encodeURIComponent(item.asset_type)}`
+        );
+        if (!response.ok) return null;
+        const data = await response.json();
+        if (data?.current_price == null) return null;
+        return {
+          symbol: item.symbol,
+          current_price: String(data.current_price),
+          change_percent_24h: data.change_percent_24h != null ? String(data.change_percent_24h) : undefined,
+        };
+      } catch {
+        return null;
+      }
+    }));
+
+    const bySymbol = new Map(quotes.filter(Boolean).map(quote => [quote!.symbol, quote!]));
+    if (bySymbol.size === 0) return;
+    setTrackedAssets(prev => prev.map(item => {
+      const quote = bySymbol.get(item.symbol);
+      if (!quote) return item;
+      return {
+        ...item,
+        current_price: quote.current_price,
+        change_percent_24h: quote.change_percent_24h ?? item.change_percent_24h,
+      };
+    }));
+  }, []);
+
   const fetchTrendingData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
@@ -160,6 +196,10 @@ export function Dashboard() {
       
       // Update tracked assets with latest prices
       updateTrackedAssetPrices(combinedAssets);
+      setTrackedAssets(prev => {
+        void refreshOffListTrackedQuotes(prev, combinedAssets);
+        return prev;
+      });
     } catch (error) {
       console.error('Error fetching trending data:', error);
       toast.error('Failed to fetch market data');
@@ -167,7 +207,7 @@ export function Dashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [refreshOffListTrackedQuotes]);
 
   const updateTrackedAssetPrices = (latestAssets: Asset[]) => {
     setTrackedAssets(prev => prev.map(tracked => {
@@ -196,6 +236,10 @@ export function Dashboard() {
       setWatchlists(watchlistsData);
       setAlerts(alertsData);
       setTrackedAssets(trackedData);
+      setAssets(current => {
+        void refreshOffListTrackedQuotes(trackedData, current);
+        return current;
+      });
       
       // Auto-select first tracked asset for chart when none selected yet
       if (trackedData.length > 0) {
@@ -212,7 +256,7 @@ export function Dashboard() {
     } catch (error) {
       console.error('Error fetching user data:', error);
     }
-  }, []);
+  }, [refreshOffListTrackedQuotes]);
 
   useEffect(() => {
     fetchTrendingData();
@@ -332,13 +376,13 @@ export function Dashboard() {
   const handleUntrackAsset = async (symbol: string) => {
     try {
       await trackedService.untrackAsset(symbol);
-      setTrackedAssets(prev => prev.filter(t => t.symbol !== symbol));
-      
-      // If untracking the currently selected chart asset, select another
-      if (selectedChartAsset?.symbol === symbol) {
-        const remaining = trackedAssets.filter(t => t.symbol !== symbol);
-        setSelectedChartAsset(remaining.length > 0 ? remaining[0] : null);
-      }
+      setTrackedAssets(prev => {
+        const remaining = prev.filter(t => t.symbol !== symbol);
+        if (selectedChartAsset?.symbol === symbol) {
+          setSelectedChartAsset(remaining.length > 0 ? remaining[0] : null);
+        }
+        return remaining;
+      });
       
       toast.success(`${symbol} removed from tracking`);
     } catch (error) {
