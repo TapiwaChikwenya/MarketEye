@@ -2,6 +2,8 @@
 from datetime import time
 
 from app.api.v1.alerts import _coerce_asset_type, _IMPLEMENTED_CONDITIONS
+from app.api.v1.assets import _coerce_search_asset_type
+from app.core.config import settings
 from app.models.alert import ConditionType
 from app.models.asset import AssetType
 from app.workers.alerts import in_quiet_hours
@@ -42,3 +44,22 @@ def test_asset_type_coercion_accepts_ui_labels():
     assert _coerce_asset_type("mutual fund") is AssetType.MUTUAL_FUND
     assert _coerce_asset_type(None) is AssetType.STOCK
     assert _coerce_asset_type("not-a-type") is AssetType.STOCK
+
+
+def test_search_skips_unknown_provider_asset_types():
+    assert _coerce_search_asset_type("CRYPTO") is AssetType.CRYPTO
+    assert _coerce_search_asset_type("mutual fund") is AssetType.MUTUAL_FUND
+    assert _coerce_search_asset_type("not-a-type") is None
+
+
+def test_max_alerts_per_user_is_configured():
+    assert settings.MAX_ALERTS_PER_USER == 100
+    source = (
+        __import__("pathlib").Path(__file__).resolve().parents[1]
+        / "app"
+        / "api"
+        / "v1"
+        / "alerts.py"
+    ).read_text(encoding="utf-8")
+    assert "MAX_ALERTS_PER_USER" in source
+    assert "Alert limit reached" in source

@@ -5,7 +5,8 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
+from app.core.config import settings
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
 from app.models.alert import AlertRule, ConditionType
@@ -99,6 +100,14 @@ async def create_alert(
         raise HTTPException(
             status_code=400,
             detail="That condition is not evaluated yet. Use a price or percent-change alert.",
+        )
+    existing = await db.execute(
+        select(func.count()).select_from(AlertRule).where(AlertRule.user_id == current_user.id)
+    )
+    if int(existing.scalar_one() or 0) >= settings.MAX_ALERTS_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Alert limit reached ({settings.MAX_ALERTS_PER_USER} per user).",
         )
     asset_id = await _resolve_asset_id(db, alert_data)
     payload = alert_data.dict(exclude={"symbol", "asset_type", "asset_name"})

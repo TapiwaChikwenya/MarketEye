@@ -15,6 +15,18 @@ from datetime import datetime
 router = APIRouter()
 
 
+def _coerce_search_asset_type(raw: str | None) -> AssetType | None:
+    if not raw:
+        return AssetType.STOCK
+    key = str(raw).strip().upper().replace("-", "_").replace(" ", "_")
+    if key in AssetType.__members__:
+        return AssetType[key]
+    for member in AssetType:
+        if str(member.value).upper() == key:
+            return member
+    return None
+
+
 @router.get("/search", response_model=List[AssetResponse])
 async def search_assets(
     q: str = Query(..., min_length=1, description="Search query"),
@@ -45,10 +57,13 @@ async def search_assets(
 
         # Create assets in database for found results
         for result_data in external_results[:limit]:
+            coerced = _coerce_search_asset_type(result_data.get("asset_type"))
+            if coerced is None:
+                continue
             asset = Asset(
                 symbol=result_data['symbol'],
                 name=result_data['name'],
-                asset_type=AssetType[result_data['asset_type']],
+                asset_type=coerced,
                 exchange=result_data.get('exchange'),
             )
             db.add(asset)
