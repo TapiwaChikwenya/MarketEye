@@ -124,14 +124,11 @@ TWILIO_ACCOUNT_SID=your_account_sid
 TWILIO_AUTH_TOKEN=your_auth_token
 TWILIO_PHONE_NUMBER=+1234567890
 
-# Email (Gmail SMTP example)
-# For Gmail, create an App Password: https://support.google.com/accounts/answer/185833
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-specific-password
-SMTP_FROM_EMAIL=noreply@marketeye.com
-SMTP_FROM_NAME=MarketEye
+# Email (SendGrid HTTP API)
+SENDGRID_API_KEY=SG.your-sendgrid-api-key-here
+SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_NAME=MarketEye
+SENDGRID_SANDBOX_MODE=False
 
 # Optional: Market Data API Keys
 ALPHA_VANTAGE_API_KEY=  # Get free key at https://www.alphavantage.co/support/#api-key
@@ -155,10 +152,10 @@ VITE_WS_URL=ws://localhost:8000
 3. Get a Twilio phone number
 4. Add credentials to `backend/.env`
 
-### 2. Gmail SMTP (Email)
+### 2. SendGrid (Email)
 
-1. Enable 2-factor authentication on your Google account
-2. Generate an App Password: https://myaccount.google.com/apppasswords
+1. Create an API key at https://app.sendgrid.com/settings/api_keys
+2. Verify the sender address used in `SENDGRID_FROM_EMAIL`
 3. Add credentials to `backend/.env`
 
 ### 3. Market Data (All Free!)
