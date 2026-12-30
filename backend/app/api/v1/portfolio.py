@@ -1,12 +1,14 @@
 """
 Portfolio endpoints.
 """
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.deps import get_db, get_current_active_user
 from app.models.user import User
+from app.models.asset import Asset
 from app.models.portfolio import Portfolio, PortfolioHolding
 from app.schemas.portfolio import (
     PortfolioCreate,
@@ -17,6 +19,13 @@ from app.schemas.portfolio import (
 )
 
 router = APIRouter()
+
+
+def holding_total_cost(quantity: Decimal, average_cost_basis: Decimal) -> Decimal:
+    """Keep cost basis in Decimal so crypto lots do not pick up binary float error."""
+    return (Decimal(quantity) * Decimal(average_cost_basis)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
 
 
 @router.get("/", response_model=PortfolioWithHoldings)
@@ -67,8 +76,13 @@ async def add_holding(
         db.add(portfolio)
         await db.flush()
 
-    # Calculate total cost basis
-    total_cost_basis = float(holding_data.quantity * holding_data.average_cost_basis)
+    asset_result = await db.execute(select(Asset).filter(Asset.id == holding_data.asset_id))
+    if asset_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
+    total_cost_basis = holding_total_cost(
+        holding_data.quantity, holding_data.average_cost_basis
+    )
 
     # Create holding
     holding = PortfolioHolding(

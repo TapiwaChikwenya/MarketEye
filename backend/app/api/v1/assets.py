@@ -37,29 +37,46 @@ async def search_assets(
 
     query = query.limit(limit)
     result = await db.execute(query)
-    assets = result.scalars().all()
+    assets = list(result.scalars().all())
 
-    # If not found in DB, search external APIs
-    if not assets:
+    # A partial catalog hit must not hide provider matches for the same query.
+    if len(assets) < limit:
         external_results = await market_data_service.search_assets(q, asset_type)
-
-        # Create assets in database for found results
-        for result_data in external_results[:limit]:
-            asset = Asset(
-                symbol=result_data['symbol'],
-                name=result_data['name'],
-                asset_type=AssetType[result_data['asset_type']],
-                exchange=result_data.get('exchange'),
+        existing = {asset.symbol.upper() for asset in assets}
+        created = False
+        for result_data in external_results:
+            if len(existing) >= limit:
+                break
+            symbol = str(result_data.get("symbol") or "").upper()
+            if not symbol or symbol in existing:
+                continue
+            raw_type = result_data.get("asset_type")
+            try:
+                parsed_type = AssetType[raw_type] if isinstance(raw_type, str) else raw_type
+            except KeyError:
+                continue
+            if not isinstance(parsed_type, AssetType):
+                continue
+            db.add(
+                Asset(
+                    symbol=symbol,
+                    name=result_data.get("name") or symbol,
+                    asset_type=parsed_type,
+                    exchange=result_data.get("exchange"),
+                )
             )
-            db.add(asset)
+            existing.add(symbol)
+            created = True
 
-        await db.commit()
+        if created:
+            await db.commit()
 
-        # Re-query to get the created assets
-        result = await db.execute(
-            select(Asset).where(Asset.symbol.in_([r['symbol'] for r in external_results]))
-        )
-        assets = result.scalars().all()
+        symbols = list(existing)
+        if symbols:
+            result = await db.execute(
+                select(Asset).where(Asset.symbol.in_(symbols)).limit(limit)
+            )
+            assets = list(result.scalars().all())
 
     return assets
 
@@ -153,7 +170,9 @@ async def create_asset(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
-    """Create a new asset (admin only or auto-created from search)."""
+    """Create a new asset. Restricted to superusers; search still auto-creates."""
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Admin access required")
     # Check if asset already exists
     result = await db.execute(select(Asset).filter(Asset.symbol == asset_data.symbol))
     existing_asset = result.scalar_one_or_none()

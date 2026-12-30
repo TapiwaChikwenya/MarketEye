@@ -1,315 +1,100 @@
 # MarketEye Features
 
-## 🎨 Beautiful User Interface
+This file lists capabilities that exist on `main`. Items that used to be
+advertised but are not implemented are called out at the end.
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+## User interface
 
-### Dashboard
-- **Live Asset Tiles**: Real-time price updates with sparkline charts
-- **Portfolio Summary**: Total value, daily P&L, top gainers/losers
-- **Alert Status**: Active alerts and recent triggers
-- **Quick Actions**: Search, add assets, create alerts
-- **Cyber Grid Background**: Animated background with subtle grid pattern
+- Warm paper dashboard with a dark navigation bar
+- Landing page with public quotes
+- Auth screens: login, register, forgot password, reset password
+- Dashboard tabs: Trending and Tracked assets
+- Watchlists, alerts, settings, notification history
+- Superuser `/admin` console
+- Price charts rendered with Recharts
 
-## 📊 Market Data
+## Market data
 
-### Supported Asset Types
-- **Stocks**: US and international equities
-- **Crypto**: Bitcoin, Ethereum, and 1000+ cryptocurrencies
-- **ETFs**: Exchange-traded funds
-- **Mutual Funds**: Mutual fund tracking
-- **Indexes**: S&P 500, NASDAQ, Dow Jones, etc.
+Supported asset types: stocks, ETFs, crypto, mutual funds, indexes.
 
-### Data Sources (All FREE!)
-- **yfinance**: Yahoo Finance API (no API key needed)
-- **CoinGecko**: Cryptocurrency data (free tier)
-- **Alpha Vantage**: Backup stock data (optional, free tier)
+Provider chain:
 
-### Real-time Updates
-- Price updates every 60 seconds
-- 24/7 monitoring for crypto
-- Market hours detection for stocks
-- Automatic stale data handling
+- Stocks / ETFs: Finnhub, then yfinance, then Alpha Vantage
+- Crypto: CoinGecko, then CoinCap
+- Mutual funds: yfinance
 
-## 🔔 Smart Alert System
+Quotes are cached in Redis. Search looks at the local catalog and still asks
+providers when the catalog hit is partial.
 
-### Alert Condition Types
+## Tracked assets and watchlists
 
-#### Price-Based Alerts
-- **Price Above**: Alert when asset price goes above threshold
-- **Price Below**: Alert when asset price drops below threshold
+- Track and untrack symbols
+- Sync a client list (`POST /api/v1/tracked/sync`, max 100 rows)
+- Create, rename, and delete watchlists
+- Attach assets to a watchlist
 
-#### Performance Alerts
-- **Percent Change Up**: Alert on X% increase in 24h
-- **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
+## Alerts
 
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+Evaluated by the worker:
 
-### Notification Channels
+- Price above / below
+- 24h percent change up / down
 
-#### SMS Notifications
-- Powered by Twilio
-- Instant text messages
-- Custom message support
-- Delivery confirmation
+Rule fields that are stored: notification channel, repeat behavior, quiet-hours
+override, optional custom message.
 
-#### Voice Calls
-- Powered by Twilio
-- Text-to-speech alerts
-- Custom voice messages
-- Call status tracking
+Repeat behaviors: one-time, once per day, once per hour, unlimited.
 
-#### Email Notifications
-- SMTP support (Gmail, etc.)
-- HTML email templates
-- Rich formatting
-- Works out of the box
+Quiet hours: enabled flag plus start/end times on the user record. The settings
+form loads the saved times.
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+Caps: `MAX_ALERTS_PER_USER` and `MAX_NOTIFICATIONS_PER_DAY` exist in config.
 
-### Advanced Alert Features
+## Notifications
 
-#### Quiet Hours
-- Set do-not-disturb hours
-- Automatic notification suppression
-- Per-alert override option
-- Timezone-aware
+- Email through SendGrid, including HTML alert templates
+- SMS through Twilio
+- Voice calls through Twilio
+- In-app Server-Sent Events stream
+- Notification history and summary counts
 
-#### Repeat Behaviors
-- **One-time**: Alert once, then disable
-- **Once per hour**: Maximum once per hour
-- **Once per day**: Maximum once per day
-- **Unlimited**: Alert every time condition is met
+Password-reset mail also uses SendGrid.
 
-#### Smart Debouncing
-- Prevents notification spam
-- Configurable cooldown periods
-- Per-user rate limits
-- Alert history tracking
+## Portfolio API
 
-## 💼 Portfolio Management
+- One virtual portfolio per user
+- Add / remove holdings
+- Cost basis stored as Decimal
+- Missing `asset_id` returns 404
+- Celery worker refreshes cached P&L fields
 
-### Virtual Portfolio Tracking
-- Track holdings without connecting brokerage
-- Manual entry of positions
-- Multiple purchase tracking
-- Average cost basis calculation
+The dashboard Tracked assets tab is not this holdings book.
 
-### Portfolio Analytics
-- **Total Value**: Real-time portfolio valuation
-- **Cost Basis**: Total amount invested
-- **Unrealized P&L**: Profit/loss calculation
-- **P&L Percentage**: Return on investment
-- **Asset Allocation**: Breakdown by asset type
-- **Top Gainers/Losers**: Best and worst performers
+## Auth and admin
 
-### Holdings Management
-- Add holdings with purchase details
-- Update quantity and cost basis
-- Remove sold positions
-- Historical purchase tracking
+- JWT access tokens
+- Password hashing
+- Forgot-password and reset-password
+- Superuser flag for `/admin` and `POST /api/v1/assets/`
 
-## 📋 Watchlist Features
+## Workers
 
-### Multiple Watchlists
-- Create unlimited watchlists (free tier: 3)
-- Custom names and descriptions
-- Drag-and-drop ordering
-- Quick toggle show/hide
+- Market data refresh
+- Alert evaluation
+- Portfolio recompute
 
-### Watchlist Limits (Free Tier)
-- Max 3 watchlists
-- Max 25 assets per watchlist
-- Max 20 active alerts
+## Not shipped
 
-### Watchlist Limits (Pro Tier)
-- Unlimited watchlists
-- Unlimited assets per watchlist
-- Unlimited active alerts
-- Priority support
+These appeared in older docs and are not implemented on `main`:
 
-## 🔐 Security & Privacy
-
-### Authentication
-- JWT token-based authentication
-- Secure password hashing (bcrypt)
-- Email verification
-- Phone number verification (for SMS/calls)
-- Session management
-
-### Data Protection
-- All passwords hashed
-- Sensitive data encrypted at rest
-- HTTPS support (production)
-- CORS protection
-- Rate limiting
-
-### Privacy
-- No trading execution (view only)
-- No brokerage account linking required
-- Optional phone number
-- Data deletion on request
-
-## ⚡ Background Workers
-
-### Celery Tasks
-
-#### Market Data Worker
-- Updates all asset prices every 60 seconds
-- Handles API rate limits
-- Caches results in Redis
-- Error handling and retry logic
-
-#### Alert Evaluation Worker
-- Evaluates all active alerts every 60 seconds
-- Checks alert conditions
-- Triggers notifications
-- Updates alert status
-
-#### Portfolio Calculation Worker
-- Recalculates portfolio values every 5 minutes
-- Updates P&L for all holdings
-- Calculates asset allocation
-- Performance metrics
-
-#### Cleanup Worker
-- Removes old notification logs (30+ days)
-- Database maintenance
-- Runs daily at midnight
-
-## 🌐 API Features
-
-### RESTful API
-- OpenAPI/Swagger documentation
-- JSON request/response
-- Versioned endpoints (/api/v1)
-- Pagination support
-- Error handling with proper HTTP codes
-
-### Authentication
-- OAuth2 password flow
-- Bearer token authentication
-- Token refresh
-- Secure endpoints
-
-### Rate Limiting
-- Per-user rate limits
-- API key support (future)
-- Abuse prevention
-
-## 🐳 DevOps & Deployment
-
-### Docker Support
-- Multi-container setup
-- Production-ready configuration
-- Environment-based config
-- Health checks
-- Auto-restart on failure
-
-### Database Migrations
-- Alembic migration system
-- Version control for schema
-- Rollback support
-- Safe schema updates
-
-### Monitoring
-- Celery Flower dashboard
-- API health endpoints
-- Detailed logging
-- Error tracking
-
-## 📱 Responsive Design
-
-### Desktop
-- Full-featured dashboard
-- Multi-column layouts
-- Hover effects and tooltips
-- Keyboard shortcuts ready
-
-### Tablet
-- Responsive grid layouts
-- Touch-friendly buttons
-- Optimized spacing
-
-### Mobile
-- Mobile-first design
-- Swipe gestures ready
-- Bottom navigation
-- Compact views
-
-## 🎯 Use Cases
-
-### Day Traders
-- Monitor multiple positions
-- Quick price alerts
-- Real-time portfolio tracking
-- SMS notifications for speed
-
-### Long-term Investors
-- Track portfolio performance
-- Monthly/quarterly alerts
-- Email notifications
-- Cost basis tracking
-
-### Crypto Enthusiasts
-- 24/7 crypto monitoring
-- Volatility alerts
-- Multi-exchange support
-- Real-time price updates
-
-### Risk Managers
-- Downside protection alerts
-- Portfolio value alerts
-- Diversification tracking
-- Stop-loss notifications
-
-## 🚀 Coming Soon
-
-- [ ] Mobile apps (iOS/Android)
-- [ ] Browser push notifications
-- [ ] WebSocket real-time updates
-- [ ] Advanced charting with indicators
-- [ ] Backtesting for alert strategies
-- [ ] Social features (share watchlists)
-- [ ] AI-powered insights
-- [ ] Custom alert formulas
-- [ ] Trading view integration
-- [ ] News and sentiment analysis
-
-## 💎 Free vs Pro Tiers
-
-### Free Tier ✨
-- 3 watchlists
-- 25 assets per watchlist
-- 20 active alerts
-- Email notifications
-- Basic portfolio tracking
-- Community support
-
-### Pro Tier 💎
-- Unlimited watchlists
-- Unlimited assets
-- Unlimited alerts
-- All notification channels (SMS, Call, Email, Push)
-- Advanced analytics
-- Backtesting
-- Priority support
-- Custom alert formulas
-- API access
-- $9.99/month
-
----
-
-**MarketEye** - Never miss a market move again! 📈
+- Cyberpunk neon theme, glassmorphism, Lightweight Charts
+- Browser WebSocket price feed (live alerts use SSE)
+- SMTP email
+- Browser push / mobile apps
+- Email or phone verification flows
+- Refresh tokens
+- API rate-limit middleware (`RATE_LIMIT_*` is unused config)
+- Free/Pro watchlist or alert quotas
+- Drag-and-drop watchlists
+- Volume, market-cap, portfolio, and indicator alert engines
+- `npm test` (use `tsc --noEmit`)

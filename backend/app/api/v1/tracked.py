@@ -142,6 +142,11 @@ async def sync_tracked_assets(
     Sync tracked assets from client - useful for initial migration from localStorage.
     Adds any assets that aren't already tracked.
     """
+    if len(assets) > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="sync is limited to 100 assets per request",
+        )
     added = []
     
     for asset_data in assets:

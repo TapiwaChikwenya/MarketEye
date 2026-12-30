@@ -208,6 +208,8 @@ export function Dashboard() {
         preferred_contact_method: userData.preferred_contact_method,
         time_zone: userData.time_zone,
         quiet_hours_enabled: userData.quiet_hours_enabled,
+        quiet_hours_start: (userData.quiet_hours_start || '').slice(0, 5) || undefined,
+        quiet_hours_end: (userData.quiet_hours_end || '').slice(0, 5) || undefined,
       });
     } catch (error) {
       console.error('Error fetching user data:', error);
@@ -799,7 +801,7 @@ export function Dashboard() {
               disabled={trackedAssets.length === 0}
             >
               <Star size={16} className="mr-2" />
-              My Portfolio ({trackedAssets.length})
+              Tracked assets ({trackedAssets.length})
             </Button>
           </div>
           
