@@ -28,3 +28,4 @@ def test_public_market_stats_ok():
         body = r.json()
         assert "uptime" in body
         assert "total_users" in body
+        assert body["illustrative"] is True

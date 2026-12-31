@@ -9,7 +9,7 @@ Provide unauthenticated, zero-credential market data to power the landing page a
 
 ## Inputs & Outputs
 - Inputs: optional query params (`symbol`, `asset_type`, `period`, `interval`, `q`).
-- Outputs: JSON with asset arrays, market summary, historical data arrays, platform stats, or search results.
+- Outputs: JSON with asset arrays, market summary, historical data arrays, illustrative platform stats (`illustrative: true`), or search results.
 - No authentication headers required; responses avoid PII and user-specific data.
 
 ## Dependencies

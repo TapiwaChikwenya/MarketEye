@@ -799,7 +799,7 @@ export function Dashboard() {
               disabled={trackedAssets.length === 0}
             >
               <Star size={16} className="mr-2" />
-              My Portfolio ({trackedAssets.length})
+              Tracked assets ({trackedAssets.length})
             </Button>
           </div>
           

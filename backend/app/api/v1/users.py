@@ -25,8 +25,11 @@ async def update_current_user(
     db: AsyncSession = Depends(get_db)
 ):
     """Update current user information."""
-    # Update user fields
-    for field, value in user_update.dict(exclude_unset=True).items():
+    updates = user_update.dict(exclude_unset=True)
+    new_phone = updates.get("phone_number")
+    if "phone_number" in updates and new_phone != current_user.phone_number:
+        current_user.phone_verified = False
+    for field, value in updates.items():
         setattr(current_user, field, value)
 
     await db.commit()

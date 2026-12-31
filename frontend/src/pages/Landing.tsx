@@ -39,8 +39,9 @@ interface PublicTrendingPayload {
 
 interface PublicMarketStats {
   uptime: string;
-  total_users: number;
-  alerts_triggered_today: number;
+  total_users: number | string;
+  alerts_triggered_today: number | string;
+  illustrative?: boolean;
 }
 
 const featureStyles = [
@@ -209,6 +210,11 @@ export function Landing() {
                   variants={heroItem}
                   className="mt-10 grid max-w-lg grid-cols-3 gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-md"
                 >
+                  {stats.illustrative ? (
+                    <p className="col-span-3 text-[11px] font-medium uppercase tracking-wider text-white/45">
+                      Sample figures for the landing page
+                    </p>
+                  ) : null}
                   <div>
                     <div className="font-display text-2xl font-semibold tabular-nums text-white sm:text-3xl">
                       {stats.total_users}
