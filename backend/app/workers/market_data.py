@@ -6,14 +6,17 @@ import logging
 import time
 from datetime import date, datetime, timedelta, UTC
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.celery_app import celery_app
 from app.db.base import AsyncSessionLocal
+from app.models.alert import AlertRule
 from app.models.asset import Asset, AssetType
+from app.models.portfolio import PortfolioHolding
 from app.models.price_history import PriceHistory
 from app.models.tracked_asset import TrackedAsset
+from app.models.watchlist import WatchlistAsset
 from app.services.market_data import (
     market_data_service,
     _fetch_yahoo_chart_sync,
@@ -32,12 +35,34 @@ def update_all_asset_prices():
     asyncio.run(_update_all_asset_prices())
 
 
+async def _assets_in_use(session) -> list[Asset]:
+    """Price only assets a user is watching, alerting, holding, or tracking.
+
+    Search writes catalog rows for any signed-in user. Polling every row
+    every minute lets catalog spam burn provider quota for everyone.
+    """
+    alert_ids = select(AlertRule.asset_id).where(AlertRule.asset_id.is_not(None))
+    watch_ids = select(WatchlistAsset.asset_id)
+    holding_ids = select(PortfolioHolding.asset_id)
+    tracked_symbols = select(TrackedAsset.symbol)
+    result = await session.execute(
+        select(Asset).where(
+            or_(
+                Asset.id.in_(alert_ids),
+                Asset.id.in_(watch_ids),
+                Asset.id.in_(holding_ids),
+                Asset.symbol.in_(tracked_symbols),
+            )
+        )
+    )
+    return list(result.scalars().all())
+
+
 async def _update_all_asset_prices():
     """Fetch prices concurrently via asyncio.gather, then write to DB in one commit."""
     async with AsyncSessionLocal() as session:
         try:
-            result = await session.execute(select(Asset))
-            assets = result.scalars().all()
+            assets = await _assets_in_use(session)
 
             async def _fetch(asset: Asset):
                 try:

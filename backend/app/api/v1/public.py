@@ -250,6 +250,7 @@ async def get_market_stats() -> Dict[str, Any]:
     Marketing / platform headline stats for the landing page (illustrative, not DB-backed).
     """
     return {
+        "illustrative": True,
         "total_users": "10,000+",
         "alerts_triggered_today": "25,847",
         "assets_monitored": "15,000+",
