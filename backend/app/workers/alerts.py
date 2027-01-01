@@ -229,11 +229,11 @@ async def _should_trigger_alert(alert: AlertRule, session) -> bool:
     elif alert.condition_type == ConditionType.PRICE_BELOW:
         return current_price <= threshold
     elif alert.condition_type == ConditionType.PERCENT_CHANGE_UP:
-        if asset.change_percent_24h:
+        if asset.change_percent_24h is not None:
             change = Decimal(asset.change_percent_24h)
             return change >= threshold
     elif alert.condition_type == ConditionType.PERCENT_CHANGE_DOWN:
-        if asset.change_percent_24h:
+        if asset.change_percent_24h is not None:
             change = Decimal(asset.change_percent_24h)
             return change <= -threshold
 

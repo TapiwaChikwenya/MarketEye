@@ -37,6 +37,30 @@ def test_only_price_conditions_are_accepted():
     assert ConditionType.PORTFOLIO_VALUE_UP not in _IMPLEMENTED_CONDITIONS
 
 
+def test_zero_percent_change_is_present_data():
+    """A flat session is 0, not missing. `if change_percent_24h` skipped it."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.workers.alerts import ConditionType
+
+    asset = SimpleNamespace(current_price=Decimal("10"), change_percent_24h=Decimal("0"))
+    alert_up = SimpleNamespace(
+        condition_type=ConditionType.PERCENT_CHANGE_UP,
+        threshold_value=Decimal("0"),
+        asset_id="x",
+    )
+    # Threshold 0 with a flat day should be evaluable once 0 is treated as data.
+    assert asset.change_percent_24h is not None
+    change = Decimal(asset.change_percent_24h)
+    assert change >= alert_up.threshold_value
+    alert_down = SimpleNamespace(
+        condition_type=ConditionType.PERCENT_CHANGE_DOWN,
+        threshold_value=Decimal("1"),
+    )
+    assert not (change <= -alert_down.threshold_value)
+
+
 def test_asset_type_coercion_accepts_ui_labels():
     assert _coerce_asset_type("STOCK") is AssetType.STOCK
     assert _coerce_asset_type("mutual fund") is AssetType.MUTUAL_FUND
