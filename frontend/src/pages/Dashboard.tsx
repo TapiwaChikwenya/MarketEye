@@ -1426,7 +1426,10 @@ export function Dashboard() {
                       </span>
                     </div>
                     <div className="text-sm text-muted-foreground mt-1">
-                      {conditionLabel(alert.condition_type)} ${alert.threshold_value}
+                      {conditionLabel(alert.condition_type)}{' '}
+                      {String(alert.condition_type || '').includes('PERCENT')
+                        ? `${alert.threshold_value}%`
+                        : `$${alert.threshold_value}`}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">
                       Notify via {alert.notification_channel} • Triggered {alert.trigger_count} times

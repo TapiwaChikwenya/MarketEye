@@ -2,19 +2,17 @@
 
 ## 🎨 Beautiful User Interface
 
-### Futuristic Cyberpunk Theme
-- **Dark Mode**: Eye-friendly dark background with cyber-inspired aesthetics
-- **Neon Accents**: Cyan, magenta, and lime neon colors for visual appeal
-- **Glassmorphism**: Frosted glass effect on cards and panels
-- **Smooth Animations**: Framer Motion animations for all interactions
-- **Responsive Design**: Works perfectly on desktop, tablet, and mobile
+### Warm paper dashboard
+- **Warm paper canvas** with a dark nav and hero shell
+- **Tracked assets** list with live prices
+- **Smooth Animations**: Framer Motion animations for interactions
+- **Responsive Design**: desktop, tablet, and mobile
 
 ### Dashboard
-- **Live Asset Tiles**: Real-time price updates with sparkline charts
-- **Portfolio Summary**: Total value, daily P&L, top gainers/losers
+- **Tracked asset tiles**: Price updates for symbols the user tracks
 - **Alert Status**: Active alerts and recent triggers
 - **Quick Actions**: Search, add assets, create alerts
-- **Cyber Grid Background**: Animated background with subtle grid pattern
+- Portfolio holdings exist on the API; the dashboard does not yet render a holdings book
 
 ## 📊 Market Data
 
@@ -47,13 +45,9 @@
 #### Performance Alerts
 - **Percent Change Up**: Alert on X% increase in 24h
 - **Percent Change Down**: Alert on X% decrease in 24h
-- **Volume Above**: Alert on unusual volume spikes
-- **Market Cap Above**: Alert when market cap threshold reached
+- A stored 24h change of **0** is treated as real data, not as missing
 
-#### Portfolio Alerts
-- **Portfolio Value Up**: Alert when total portfolio increases by X%
-- **Portfolio Value Down**: Alert when total portfolio decreases by X%
-- **Position P&L**: Alert on individual position performance
+Volume, market-cap, and portfolio-value rules are rejected at create time.
 
 ### Notification Channels
 
@@ -70,14 +64,13 @@
 - Call status tracking
 
 #### Email Notifications
-- SMTP support (Gmail, etc.)
+- SendGrid HTTP API
 - HTML email templates
-- Rich formatting
-- Works out of the box
+- Password-reset links
 
-#### Push Notifications (Coming Soon)
-- Browser push notifications
-- Mobile app notifications
+#### Push Notifications
+- In-app alerts over Server-Sent Events
+- Browser notifications when the dashboard is open
 
 ### Advanced Alert Features
 
@@ -85,7 +78,7 @@
 - Set do-not-disturb hours
 - Automatic notification suppression
 - Per-alert override option
-- Timezone-aware
+- Worker currently evaluates the window in UTC
 
 #### Repeat Behaviors
 - **One-time**: Alert once, then disable

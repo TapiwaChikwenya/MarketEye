@@ -43,10 +43,11 @@ async def get_portfolio(
     )
     holdings = result.scalars().all()
 
-    return {
-        **portfolio.__dict__,
-        "holdings": holdings
-    }
+    payload = PortfolioWithHoldings.model_validate(portfolio)
+    payload.holdings = [
+        PortfolioHoldingResponse.model_validate(holding) for holding in holdings
+    ]
+    return payload
 
 
 @router.post("/holdings", response_model=PortfolioHoldingResponse, status_code=201)
